@@ -50,6 +50,7 @@ export const ROLE_ACCESS: Record<Role | "guest", readonly string[]> = {
 		"journal upload",
 		"vacuum camera",
 		"history database",
+		"Frigate camera events",
 	],
 	media: ["the cluster's web services"],
 	storage: ["the file share"],
