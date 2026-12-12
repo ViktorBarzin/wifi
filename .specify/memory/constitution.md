@@ -1,0 +1,31 @@
+# wifi constitution
+
+## Core principles
+
+### Every device is a guest until it has a role
+
+A device with no `device_roles` row is a guest. The roles are the fixed list in `src/lib/roles.ts`. The router agent refuses a list with a role it does not know, so a new role reaches the router before this app sends it.
+
+### The router's firewall is the truth
+
+What each role reaches is enforced by the London router's rules in infra. `ROLE_ACCESS` in `src/lib/roles.ts` only describes them for the role map, so a change to one is a change to both.
+
+### The router API is a versioned text contract
+
+`/api/router/*` speaks plain text lines behind `ROUTER_TOKEN`, and the router agent parses it. Change it with a new `format` value, never by changing what an existing format means.
+
+### A role write and its notice are one transaction
+
+`setRole` and `setName` bump `roles_version` and publish on `wifi_roles` inside the same transaction. The router's long poll answers on that notice, so a write outside this path never reaches the router until the next version change.
+
+### People set only their own device
+
+On `/`, a signed-in person may give the device they are on their own role or make it a guest, and nothing else. Every other change to roles, names and fixed addresses is an admin action on `/admin`.
+
+### Infra path only
+
+The app runs on the homelab cluster through infra `stacks/wifi`, never on Cloud, because the router and the London proxy reach it there. It keeps the default stack's rules for server-only code and additive migrations.
+
+Working rules for agents live in AGENTS.md; this file holds only what a plan for this repo must respect.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-12

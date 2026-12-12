@@ -16,7 +16,10 @@
 			"!**/.output",
 			"!**/.tanstack",
 			"!**/.nitro",
-			"!**/.changeset"
+			"!**/.changeset",
+			"!**/.specify",
+			"!**/.claude/skills",
+			"!**/.agents/skills"
 		]
 	},
 	"formatter": {
