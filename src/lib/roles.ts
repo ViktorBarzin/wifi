@@ -63,6 +63,7 @@ export const EVERYONE_REACHES = [
 	"the internet",
 	"devices in the flat",
 	"this page",
+	"the log collector",
 ] as const;
 
 /** The roles from most access to least, guest last. */
