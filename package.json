@@ -57,7 +57,7 @@
 		"@biomejs/biome": "2.4.5",
 		"@happy-dom/global-registrator": "^21.0.1",
 		"@playwright/test": "^1.64.0",
-		"@tanstack/intent": "0.5.5",
+		"@tanstack/intent": "0.5.7",
 		"@tanstack/react-router-devtools": "1.167.2",
 		"@testing-library/jest-dom": "^7.0.1",
 		"@testing-library/react": "^16.3.3",
