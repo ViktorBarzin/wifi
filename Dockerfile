@@ -44,7 +44,7 @@ COPY --from=build /src/drizzle/ ./drizzle/
 # needs a shell, and so does `cloud shell <p> <app>`, where `env`, `ls`,
 # `cat`, `grep`, `ps`, `cut`, `head` and `tail` help look around. Static
 # busybox (pinned by digest) answers as the applet its link is named after.
-COPY --from=docker.io/library/busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478 /bin/busybox /usr/local/bin/busybox
+COPY --from=docker.io/library/busybox:1.37.0-musl@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d /bin/busybox /usr/local/bin/busybox
 RUN ["/usr/local/bin/busybox", "ln", "-s", "busybox", "/usr/local/bin/sleep"]
 RUN ["/usr/local/bin/busybox", "ln", "-s", "busybox", "/usr/local/bin/sh"]
 RUN ["/usr/local/bin/sh", "-c", "set -e; for a in env ls cat grep ps cut head tail; do /usr/local/bin/busybox ln -s busybox /usr/local/bin/$a; done"]
