@@ -78,6 +78,14 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 
 `site`, `mac`, `dst` inet, `port`, `count`, `last_at`. PK (`site`, `mac`, `dst`, `port`). `port` is text holding `<proto>/<port>`, for example `tcp/443`. `mac` has no foreign key, so a count for a MAC not yet sighted is kept. Fed by the agent's unsampled counters in log mode (`role.log-would-block`).
 
+### `port_checks`
+
+`mac` PK → `device_macs` on delete cascade, `site` → `sites`, `ip` inet, `checked_at` timestamptz. One row per MAC: the last check of its current address (`ports.replace-result`).
+
+### `open_ports`
+
+`mac` → `port_checks` on delete cascade, `port` int, `scheme` text null (`http`/`https` when the port answered HTTP), `title` text null. PK (`mac`, `port`). A check deletes the MAC's rows and inserts the new set in one transaction (`ports.replace-result`, `ports.web-title`).
+
 ### `reserved_names`
 
 `name` PK. Names the registry never gives out (`wpad`, `localhost`, `isatap`, `router`, `gateway` and the infra host names phpipam-import publishes), next to the live Technitium check (`name.unique`). Migration 0007 seeds the list; an admin edits it.

@@ -135,6 +135,22 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 
 ---
 
+### User Story 8 - See what each device serves, and open its web page (Priority: P3)
+
+Viktor looks at the admin device list and sees, next to each device, which common ports it answers on. A port that serves a web page is a link to it, with the page title, so he can tell a printer from a camera and open its settings in one click.
+
+**Why this priority**: It helps name and attribute devices, and finds forgotten web interfaces. It only reads from devices and changes nothing on the network.
+
+**Independent Test**: Wait for a check pass, or start one in a test. A device with a web interface on port 80 shows "80" as a link to `http://<address>/` with its page title, and a device with nothing open shows no ports.
+
+**Acceptance Scenarios**:
+
+1. **Given** a device seen at a site in the last hour, **When** a check pass runs, **Then** the registry records each listed port that accepted a connection, and when it checked.
+2. **Given** an open port that answers HTTP or HTTPS, **When** the admin device list shows the device, **Then** the port is a link to that address, port and scheme, labelled with the page title when the page has one.
+3. **Given** a device that had open ports, **When** a later check finds none open, **Then** the list shows no ports for it, with the new check time.
+
+---
+
 ### Edge Cases
 
 - **Extender MACs.** Sofia's TP-Link extenders swap a client's MAC for one of their own. A phone that roams between the main router and an extender shows two MACs; the second is merged like any other new MAC, and the registry marks it as extender-made.
@@ -151,6 +167,8 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **Reservations outside the main LAN.** A router reservation for an address on a guest network is left untouched and is not imported.
 - **One router entry for several MACs.** A router reservation that lists several MACs imports as one Known device owning all of them.
 - **A router upgrade that stops the agent.** The site falls back to no role enforcement rather than treating every device as a guest, and the registry shows the site as not syncing.
+- **A device that is away.** A device not seen in the last hour is not checked. The list keeps its last result with the time of that check.
+- **A web page with a self-signed certificate.** The check accepts any certificate, so the title still shows. The link opens the page as it is.
 - **Deletion.** Deleting a named device removes its Site reservations and its name at every site, and makes it a guest everywhere.
 
 ## Requirements _(mandatory)_
@@ -241,6 +259,14 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **edit.claim-unowned**: A signed-in person MUST be able to become the Device owner of the unowned device they are using, when it has no role or their own role.
 - **owner.people-list**: A Device owner MUST be a person from the registry's list of household people. Each one has a name and, optionally, a sign-in account and a person in each Home Assistant.
 
+**Open ports**
+
+- **ports.check-every-6h**: Every 6 hours the registry MUST try TCP ports 22, 80, 443, 445, 554, 1883, 5000, 8000, 8080, 8123, 8443 and 9000 on the current address of each Known device seen at a site in the last hour.
+- **ports.gentle**: A check pass MUST open at most one connection at a time and wait at most 1.5 s for each port, so the checks stay slow and low.
+- **ports.web-title**: For each open port the registry MUST try one HTTP request, HTTPS first on 443 and 8443 and plain HTTP first elsewhere, then the other scheme once. It MUST accept any certificate and record the scheme and the page title when a response comes back.
+- **ports.replace-result**: Each check of a device MUST replace that device's previous result and record when it ran. A device not checked keeps its last result.
+- **ports.show-admin**: The admin device list MUST show each device's open ports and the time of its last check. A port that answered HTTP or HTTPS MUST be a link to that scheme, address and port, labelled with the page title when there is one.
+
 **Rename and migration**
 
 - **app.renamed-devices**: The app MUST be reachable as `devices.viktorbarzin.me`. `wifi.viktorbarzin.me` MUST redirect there, and existing router agents MUST keep working throughout.
@@ -255,6 +281,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **Site reservation**: the fixed address one MAC of a Known device gets at one site. It records where it was last edited (registry or router) and whether it is pending.
 - **Household person**: someone who can own devices. It has a name, an optional sign-in account and an optional Home Assistant person at each house.
 - **Merge suggestion**: an unnamed device, its likely match and the evidence.
+- **Port check**: the result of the last check of one MAC at its address: when it ran, and each open port with its web scheme and page title, if any.
 - **Sync conflict**: a router edit the registry overwrote or refused, with both versions.
 
 ## Success Criteria _(mandatory)_
@@ -267,10 +294,12 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **outcome.role-applies-in-5min**: A role change is in force at every site in enforce mode and on the tailnet within 5 minutes.
 - **outcome.no-lost-reservations**: No reservation that existed on any site router before the first sync goes missing.
 - **outcome.presence-survives-mac-change**: When a household phone changes its MAC, its owner's presence is correct again in both Home Assistants within 5 minutes of the merge being confirmed, with no Home Assistant edit.
+- **outcome.web-page-one-click**: Within 6 hours of a device being seen, each web page it serves on a listed port opens from the admin device list in one click.
 - **outcome.dhcp-survives-outage**: With the registry or the site-to-site tunnel down for an hour, no device at any site loses its address or its role.
 
 ## Assumptions
 
+- Port checks run from the registry in the cluster, which reaches both main LANs, Sofia directly and London over the tunnel. Sites the cluster cannot reach get no checks. The checks are slow on purpose, because the intrusion detection on the Sofia firewall may read a fast sweep as a scan.
 - IPv4 only. IPv6 addresses (Sofia's private Matter prefix) are out of scope.
 - A sync cycle is at most 5 minutes; changes made in the registry reach a reachable router faster.
 - The away interval for presence is 10 minutes with no connection at that site. Home Assistant's own GPS trackers stay alongside, and the person entities decide how to combine them.

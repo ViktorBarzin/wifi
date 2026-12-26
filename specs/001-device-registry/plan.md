@@ -80,6 +80,7 @@ Each step leaves every site working and can be checked on its own (quickstart ro
 7. **Presence and logs.** Mosquitto on the London and Sofia routers, the agent's presence loop, ha-london's MQTT integration, and the Sofia bridge user on ha-sofia's broker (tell Emil first). Then the ClickHouse dictionary with its named collection, and the NetworkPolicy and `/api/registry/` deny. [9, 10, 10b]
 8. **Tailnet.** In one apply: Headscale switches to database policy mode, the base policy is loaded with `headscale policy set`, and copied to Vault. Then the registry push with check, and alerts on push age and API key expiry. [7]
 9. **Enforce per site.** Viktor reviews each site's would-block counts, covering ha-sofia's flows (R11), then switches Sofia, then Valchedrym and Mladost 3. [6]
+10. **Open ports.** Added by Viktor on 2026-12-26, built before step 3. A background loop in the app checks each recently seen device's address on the listed ports every 6 hours, one connection at a time, and the admin device list shows the results as links (`ports.*`). Nothing changes on the routers.
 
 ## Project Structure
 
@@ -107,6 +108,7 @@ src/server/registry.server.ts        # Known devices, sightings, reservations, m
 src/server/sync.server.ts            # two-way reservation comparison (R3)
 src/server/router.server.ts          # format=3 beside format=2
 src/server/consumers.server.ts       # names, macs.tsv, Headscale policy
+src/server/ports.server.ts           # open-port checks every 6 h (ports.*)
 src/lib/roles.ts                     # one role table: ROLE_ACCESS + router grant lines
 src/routes/admin/*                   # devices, people, merges, conflicts, sites
 src/routes/index.tsx                 # this device, any site; claim, own role, rename
