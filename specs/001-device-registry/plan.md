@@ -75,7 +75,7 @@ Each step leaves every site working and can be checked on its own (quickstart ro
 2. **site-agent at London.** `format=3` with London in enforce mode, replacing `london-roles`. The firewall include rebuilds from the state file, which also fixes the triple `london_roles` jump. The static guest-network rule goes in first. [3, 7, 8, 8b, 8c, 8d]
 3. **Sofia in log mode.** The agent, two-way sync importing the 53 reservations, the transit-link hook. [3, 4, 5]
 4. **Valchedrym and Mladost 3 in log mode.** First measure the agent's peak memory on Valchedrym and add the fail2ban alert. Then the 60 s poller, the iptables `-m mac` backend, the nft `table-post` backend, and conntrack installed. [5]
-5. **Names to DNS.** The importer reads `/api/registry/names`, the Sofia forward records, the suffixes retired. [2]
+5. **Names to DNS.** The importer reads `/api/registry/names` and writes the Sofia forward records. Names keep the form a person gave them, `-london` included. [2]
 6. **Rename.** `devices.viktorbarzin.me` with the redirect, and the agents' URL. [11]
 7. **Presence and logs.** Mosquitto on the London and Sofia routers, the agent's presence loop, ha-london's MQTT integration, and the Sofia bridge user on ha-sofia's broker (tell Emil first). Then the ClickHouse dictionary with its named collection, and the NetworkPolicy and `/api/registry/` deny. [9, 10, 10b]
 8. **Tailnet.** In one apply: Headscale switches to database policy mode, the base policy is loaded with `headscale policy set`, and copied to Vault. Then the registry push with check, and alerts on push age and API key expiry. [7]
