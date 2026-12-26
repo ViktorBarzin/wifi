@@ -4,7 +4,7 @@
  */
 export const app = {
 	slug: "wifi",
-	displayName: "London Wi-Fi",
+	displayName: "Devices",
 	/** Authentik groups (the Terraform app module creates them). */
 	usersGroup: "London Wi-Fi Users",
 	adminsGroup: "London Wi-Fi Admins",

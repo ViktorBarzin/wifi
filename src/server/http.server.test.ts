@@ -672,7 +672,7 @@ describe.skipIf(!ready)("the built server", () => {
 			await get("/", null, { "x-real-ip": "10.9.9.9" })
 		).text();
 		expect(away).toContain('data-testid="device-unknown"');
-		expect(away).toContain("London Wi-Fi");
+		expect(away).toContain("Devices");
 	});
 
 	test("pages and redirects refuse to be framed", async () => {
