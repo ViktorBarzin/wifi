@@ -7,6 +7,7 @@ import {
 	call,
 	claimFrom,
 	collectErrors,
+	portCheck,
 	signedInPage,
 	suggestMerge,
 } from "./fixtures";
@@ -303,6 +304,43 @@ test("role.log-would-block: the devices page shows a device's would-block counts
 	);
 	await expect(row.getByTestId("reservations")).toContainText("london pending");
 	await expect(row.getByTestId("last-seen")).toContainText("london");
+});
+
+test("ports.show-admin: the devices page shows open ports with their last check, web ports as links to the page", async ({
+	browser,
+}) => {
+	await addDevice("aa:00:00:00:30:20", "192.168.8.150", "printer");
+	await addDevice("aa:00:00:00:30:21", "192.168.1.151", "plug");
+	await portCheck("aa:00:00:00:30:20", "192.168.8.150", [
+		{ port: 22, scheme: null, title: null },
+		{ port: 80, scheme: "http", title: "Printer Setup" },
+		{ port: 443, scheme: "https", title: null },
+	]);
+	await portCheck("aa:00:00:00:30:21", "192.168.1.151", []);
+	await addUser("ports@example.com", [app.adminsGroup]);
+	const page = await signedInPage(browser, "ports@example.com", "/admin");
+	const errors = collectErrors(page);
+
+	const ports = page
+		.locator('[data-mac="aa:00:00:00:30:20"]')
+		.getByTestId("ports");
+	const web = ports.getByRole("link", { name: "80 Printer Setup" });
+	await expect(web).toHaveAttribute("href", "http://192.168.8.150/");
+	await expect(web).toHaveAttribute("target", "_blank");
+	await expect(ports.getByRole("link", { name: "443" })).toHaveAttribute(
+		"href",
+		"https://192.168.8.150/",
+	);
+	await expect(ports.getByText("22", { exact: true })).toBeVisible();
+	await expect(ports.getByRole("link")).toHaveCount(2);
+	await expect(ports).toContainText("checked");
+
+	const none = page
+		.locator('[data-mac="aa:00:00:00:30:21"]')
+		.getByTestId("ports");
+	await expect(none).toContainText("none open");
+	await expect(none).toContainText("checked");
+	expect(errors).toEqual([]);
 });
 
 test("sync.site-status: the sites page shows each router's last sync and flags one silent for over 10 minutes", async ({

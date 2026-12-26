@@ -17,6 +17,7 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 | `last_router_set`        | jsonb null              | the router's reservation set at last sync (R3)                                                                           |
 | `pool_start`, `pool_end` | inet null               | the dynamic range the agent reports (`reservation.outside-pool`)                                                         |
 | `ha_site`                | bool, default false     | Sofia and London: the site runs presence (R6)                                                                            |
+| `check_ports`            | bool, default false     | the cluster reaches this LAN, so its devices get port checks; migration 0008 sets it for Sofia and London (`ports.*`)    |
 
 ### `people`
 

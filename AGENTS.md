@@ -231,7 +231,8 @@ Cloud-mode tests are removed.
 - **Tables** (`schema.server.ts`, `data-model.md`): `sites`, `people`,
   `known_devices`, `device_macs` (one MAC, one device), `sightings` (per MAC
   per site), `site_reservations` (per MAC per site; null address: pending),
-  `sync_conflicts`, `merge_suggestions`, `would_block`, `reserved_names`. The
+  `sync_conflicts`, `merge_suggestions`, `would_block`, `reserved_names`,
+  `port_checks` (the last open-port check per MAC) and `open_ports`. The
   London tables `devices`, `device_roles`, `device_names` were copied in by
   migration 0007 and are read by nothing; `sync_state` keeps the format-2
   lease hash and poll time.
@@ -266,10 +267,23 @@ Cloud-mode tests are removed.
   ones in `wifi.functions.ts` stay for tabs opened before the registry. The
   role map (`src/components/role-map.tsx`) shows `ROLE_ACCESS`; the routers'
   rules are the truth (infra `scripts/site-agent`), so change both together.
+- **Open ports** (`ports.server.ts`, `ports.*`): a background loop the nitro
+  plugin starts tries 12 TCP ports on each MAC seen in the last hour, every
+  6 h, one connection at a time with a 1.5 s connect timeout, and keeps each
+  web port's scheme and page title. `/admin` shows them in its Ports column,
+  web ports as links. Only sites with `sites.check_ports` on are checked
+  (London and Sofia; a new site starts off until the cluster's reach to its
+  LAN is confirmed). A device that answers no port at all keeps its last
+  result unless its site is shown to answer in the same pass, so a dropped
+  tunnel never blanks a site's ports. Passes never overlap: the loop awaits
+  each one, and the Deployment is 1 replica with Recreate, so there is no
+  lock; more replicas would each run the loop.
 - **Metrics**: `wifi_router_last_poll_timestamp_seconds`,
   `wifi_site_last_sync_timestamp_seconds{site}` and `wifi_role_changes_total`.
-- **Env** beyond the template's: the router and consumer tokens above, and
-  `ROUTER_POLL_TIMEOUT_MS` (optional; tests set it short).
+- **Env** beyond the template's: the router and consumer tokens above,
+  `ROUTER_POLL_TIMEOUT_MS` (optional; tests set it short) and `PORT_CHECKS`
+  (`on` or `off`; unset: on, except in development and test, so a dev server
+  or the e2e stack never probes the real LAN addresses its devices have).
 
 ## Load the TanStack skills before you write Start or Router code
 

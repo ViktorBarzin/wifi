@@ -12,9 +12,11 @@
  * - the realtime LISTEN connection opens at boot, so its gauges mean
  *   something before the first SSE subscriber, unless the connection budget
  *   turns realtime off;
- * - SIGTERM/SIGINT close the SSE streams and LISTEN, let in-flight requests
- *   finish, send queued telemetry, close the metrics listener and the pool,
- *   then exit.
+ * - the open-port checks (ports.server.ts) start in the background when
+ *   PORT_CHECKS allows them (off by default in development and test);
+ * - SIGTERM/SIGINT stop the port checks, close the SSE streams and LISTEN,
+ *   let in-flight requests finish, send queued telemetry, close the metrics
+ *   listener and the pool, then exit.
  */
 import * as Sentry from "@sentry/bun";
 import { installJsonConsole, setLogService } from "@viktorbarzin/log";
@@ -33,11 +35,13 @@ import {
 	databaseConfigured,
 	isDevelopment,
 	metricsPort,
+	portChecksEnabled,
 	realtimeEnabled,
 	serviceInfo,
 	telemetrySettings,
 } from "./env.server";
 import { wifiMetrics } from "./metrics.server";
+import { startPortChecks, tcpConnect } from "./ports.server";
 import { realtime } from "./realtime.server";
 
 export default definePlugin(() => {
@@ -61,8 +65,18 @@ export default definePlugin(() => {
 	if (databaseConfigured()) wifiMetrics();
 	if (databaseConfigured() && realtimeEnabled())
 		void realtime.start().catch(() => {});
+	const portChecks =
+		databaseConfigured() && portChecksEnabled()
+			? startPortChecks({
+					db: () => pool.getDb(),
+					deps: { connect: tcpConnect, fetch },
+				})
+			: null;
 	installShutdown({
-		beforeDrain: [{ name: "realtime", run: () => realtime.stop() }],
+		beforeDrain: [
+			{ name: "port-checks", run: () => portChecks?.stop() },
+			{ name: "realtime", run: () => realtime.stop() },
+		],
 		afterDrain: [
 			{ name: "telemetry", run: () => closeAndFlush(2000) },
 			{ name: "metrics", run: () => metrics?.stop() },

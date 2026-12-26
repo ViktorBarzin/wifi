@@ -42,6 +42,20 @@ export async function addDevice(
 	await call("/device", { mac, ip, hostname });
 }
 
+/** A port check result for `mac` at `ip`, as a check pass records it. */
+export async function portCheck(
+	mac: string,
+	ip: string,
+	open: {
+		port: number;
+		scheme: "http" | "https" | null;
+		title: string | null;
+	}[],
+	minutesAgo = 5,
+): Promise<void> {
+	await call("/port-check", { mac, ip, open, minutesAgo });
+}
+
 /**
  * A fresh browser context whose requests come from `ip`, as the London
  * proxy says in X-Real-IP; no address when `ip` is null.

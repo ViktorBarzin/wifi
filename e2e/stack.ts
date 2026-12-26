@@ -177,6 +177,36 @@ const control = Bun.serve({
 					${String(body.port)}, ${Number(body.count)})`;
 			return Response.json({ ok: true });
 		}
+		if (pathname === "/port-check") {
+			// A port check result, as a check pass records it: the MAC's
+			// check at its address, replacing its open ports.
+			const mac = String(body.mac);
+			const ip = String(body.ip);
+			const open = body.open as {
+				port: number;
+				scheme: string | null;
+				title: string | null;
+			}[];
+			const checkedAt = new Date(
+				Date.now() - Number(body.minutesAgo ?? 0) * 60_000,
+			).toISOString();
+			await database.client.begin(async (tx) => {
+				await tx`
+					insert into port_checks (mac, site, ip, checked_at)
+					values (${mac}::macaddr,
+						(select id from sites where lan_cidr >>= ${ip}::inet
+							order by masklen(lan_cidr) desc limit 1),
+						${ip}::inet, ${checkedAt}::timestamptz)
+					on conflict (mac) do update
+					set site = excluded.site, ip = excluded.ip, checked_at = excluded.checked_at`;
+				await tx`delete from open_ports where mac = ${mac}::macaddr`;
+				for (const p of open)
+					await tx`
+						insert into open_ports (mac, port, scheme, title)
+						values (${mac}::macaddr, ${p.port}, ${p.scheme}, ${p.title})`;
+			});
+			return Response.json({ ok: true });
+		}
 		if (pathname === "/reservation") {
 			// A Site reservation; ip null: pending.
 			await database.client`

@@ -56,7 +56,9 @@ import {
 	type KnownDeviceRow,
 	knownDevices,
 	mergeSuggestions,
+	openPorts,
 	people,
+	portChecks,
 	reservedNames,
 	type SiteRow,
 	sightings,
@@ -147,7 +149,7 @@ export async function bumpSites(
 }
 
 /** Tell open pages that registry data changed, without a router version bump. */
-async function publish(tx: Tx, source: string | null): Promise<void> {
+export async function publish(tx: Tx, source: string | null): Promise<void> {
 	await realtime.publishInTx(tx, null, {
 		type: "invalidate",
 		keys: [deviceKeys.all],
@@ -1445,8 +1447,9 @@ export interface DeviceFilter {
 }
 
 /**
- * Known devices with their MACs, sightings, reservations, owner and
- * would-block counts; most recently seen first, never-seen last.
+ * Known devices with their MACs, sightings, reservations, owner,
+ * would-block counts and port checks; most recently seen first, never-seen
+ * last.
  */
 export async function listKnownDevices(
 	db: Conn,
@@ -1522,6 +1525,29 @@ export async function listKnownDevices(
 		.innerJoin(deviceMacs, eq(deviceMacs.mac, wouldBlock.mac))
 		.where(inDevices)
 		.orderBy(desc(wouldBlock.count), asc(wouldBlock.dst), asc(wouldBlock.port));
+	const checkRows = await db
+		.select({
+			deviceId: deviceMacs.deviceId,
+			mac: portChecks.mac,
+			site: portChecks.site,
+			ip: sql<string>`host(${portChecks.ip})`,
+			checkedAt: portChecks.checkedAt,
+		})
+		.from(portChecks)
+		.innerJoin(deviceMacs, eq(deviceMacs.mac, portChecks.mac))
+		.where(inDevices)
+		.orderBy(desc(portChecks.checkedAt), asc(portChecks.mac));
+	const openRows = await db
+		.select({
+			mac: openPorts.mac,
+			port: openPorts.port,
+			scheme: openPorts.scheme,
+			title: openPorts.title,
+		})
+		.from(openPorts)
+		.innerJoin(deviceMacs, eq(deviceMacs.mac, openPorts.mac))
+		.where(inDevices)
+		.orderBy(asc(openPorts.mac), asc(openPorts.port));
 
 	const group = <T extends { deviceId: string }>(list: T[]) => {
 		const map = new Map<string, T[]>();
@@ -1536,6 +1562,13 @@ export async function listKnownDevices(
 	const seenOf = group(seenRows);
 	const reservedOf = group(reservedRows);
 	const blocksOf = group(blockRows);
+	const checksOf = group(checkRows);
+	const openByMac = new Map<string, typeof openRows>();
+	for (const row of openRows) {
+		const bucket = openByMac.get(row.mac) ?? [];
+		bucket.push(row);
+		openByMac.set(row.mac, bucket);
+	}
 
 	return rows.map(({ device: d, ownerName }) => ({
 		id: d.id,
@@ -1572,6 +1605,17 @@ export async function listKnownDevices(
 			port: w.port,
 			count: w.count,
 			lastAt: iso(w.lastAt),
+		})),
+		ports: checksOf(d.id).map((c) => ({
+			mac: c.mac,
+			site: c.site,
+			ip: c.ip,
+			checkedAt: iso(c.checkedAt),
+			open: (openByMac.get(c.mac) ?? []).map((p) => ({
+				port: p.port,
+				scheme: p.scheme,
+				title: p.title,
+			})),
 		})),
 	}));
 }

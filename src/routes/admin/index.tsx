@@ -15,8 +15,14 @@ import {
 import { RoleMap } from "#/components/role-map";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
+import { portUrl } from "#/lib/ports";
 import { deviceKeys } from "#/lib/query-keys";
-import type { KnownDeviceView, PersonView, SiteView } from "#/lib/registry";
+import type {
+	KnownDeviceView,
+	PersonView,
+	PortCheckView,
+	SiteView,
+} from "#/lib/registry";
 import type { Role } from "#/lib/roles";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import {
@@ -31,8 +37,8 @@ import {
 } from "#/server/registry.functions";
 
 /**
- * Every Known device: its MACs, where it was last seen, its sightings,
- * reservations (pending ones too) and would-block counts, with every field
+ * Every Known device: its MACs, where it was last seen, its sightings, open
+ * ports, reservations (pending ones too) and would-block counts, with every field
  * editable (edit.admin-all). Admins only: the admin check runs inside
  * getAdminOverview and every registry function; a non-admin sees the
  * "admins only" error.
@@ -108,6 +114,7 @@ function DevicesPage() {
 							<tr>
 								<th className="p-2 font-medium">Device</th>
 								<th className="p-2 font-medium">Seen</th>
+								<th className="p-2 font-medium">Ports</th>
 								<th className="p-2 font-medium">Reservations</th>
 								<th className="p-2 font-medium">Would block</th>
 								<th className="p-2 font-medium">Edit</th>
@@ -222,6 +229,19 @@ function DeviceRow({
 					))}
 				</ul>
 			</td>
+			<td className="p-2 text-xs" data-testid="ports">
+				{device.ports.length === 0 ? (
+					<span className="text-muted-foreground">not checked</span>
+				) : (
+					device.ports.map((check) => (
+						<PortCheck
+							key={check.mac}
+							check={check}
+							showIp={device.ports.length > 1}
+						/>
+					))
+				)}
+			</td>
 			<td className="p-2 text-xs" data-testid="reservations">
 				<ul>
 					{device.reservations.map((r) => (
@@ -328,6 +348,49 @@ function DeviceRow({
 				<ErrorText error={role.error ?? owner.error ?? remove.error} />
 			</td>
 		</tr>
+	);
+}
+
+/**
+ * One MAC's last port check: each open port as a small label, a web port as
+ * a link to its page with the page title (ports.show-admin).
+ */
+function PortCheck({
+	check,
+	showIp,
+}: {
+	check: PortCheckView;
+	showIp: boolean;
+}) {
+	return (
+		<div className="mb-1">
+			<div className="text-muted-foreground">
+				{showIp ? `${check.ip}, ` : ""}
+				{check.open.length === 0 ? "none open, " : ""}checked{" "}
+				{formatSeen(check.checkedAt)}
+			</div>
+			{check.open.length > 0 ? (
+				<ul className="mt-1 flex flex-wrap gap-1">
+					{check.open.map((p) => (
+						<li key={p.port} className="rounded border px-1 font-mono text-xs">
+							{p.scheme === null ? (
+								<span>{p.port}</span>
+							) : (
+								<a
+									href={portUrl(p.scheme, check.ip, p.port)}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="block max-w-48 truncate underline"
+									title={p.title ?? undefined}
+								>
+									{p.title ? `${p.port} ${p.title}` : p.port}
+								</a>
+							)}
+						</li>
+					))}
+				</ul>
+			) : null}
+		</div>
 	);
 }
 

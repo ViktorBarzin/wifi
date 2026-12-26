@@ -15,6 +15,7 @@ import {
 	cidr,
 	index,
 	inet,
+	integer,
 	jsonb,
 	macaddr,
 	pgEnum,
@@ -28,6 +29,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
+import { WEB_SCHEMES } from "#/lib/ports";
 import { ROLES } from "#/lib/roles";
 
 export * from "@viktorbarzin/auth/schema";
@@ -144,6 +146,12 @@ export const sites = pgTable("sites", {
 	poolEnd: inet("pool_end"),
 	/** The site runs presence for its Home Assistant. */
 	haSite: boolean("ha_site").default(false).notNull(),
+	/**
+	 * The cluster reaches this site's main LAN, so the registry checks its
+	 * devices' open ports (ports.check-every-6h). Off for a new site until
+	 * its reach from the cluster is confirmed.
+	 */
+	checkPorts: boolean("check_ports").default(false).notNull(),
 });
 
 /** A household person who can own devices (owner.people-list). */
@@ -299,6 +307,40 @@ export const reservedNames = pgTable("reserved_names", {
 	name: text("name").primaryKey(),
 });
 
+/** The last check of one MAC's current address (ports.replace-result). */
+export const portChecks = pgTable("port_checks", {
+	mac: macaddr("mac")
+		.primaryKey()
+		.references(() => deviceMacs.mac, { onDelete: "cascade" }),
+	site: text("site")
+		.notNull()
+		.references(() => sites.id),
+	ip: inet("ip").notNull(),
+	checkedAt: at("checked_at").notNull(),
+});
+
+/** Each port the last check found open; a check replaces the MAC's rows (ports.web-title). */
+export const openPorts = pgTable(
+	"open_ports",
+	{
+		mac: macaddr("mac")
+			.notNull()
+			.references(() => portChecks.mac, { onDelete: "cascade" }),
+		port: integer("port").notNull(),
+		/** The scheme that answered an HTTP request; null: no web page. */
+		scheme: text("scheme", { enum: WEB_SCHEMES }),
+		/** The page's title, when the answer had one. */
+		title: text("title"),
+	},
+	(table) => [
+		primaryKey({ columns: [table.mac, table.port] }),
+		check(
+			"open_ports_scheme",
+			sql`${table.scheme} is null or ${table.scheme} in ('http', 'https')`,
+		),
+	],
+);
+
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSite = typeof sites.$inferInsert;
 export type PersonRow = typeof people.$inferSelect;
@@ -318,6 +360,8 @@ export type NewMergeSuggestion = typeof mergeSuggestions.$inferInsert;
 export type WouldBlockRow = typeof wouldBlock.$inferSelect;
 export type NewWouldBlock = typeof wouldBlock.$inferInsert;
 export type ReservedNameRow = typeof reservedNames.$inferSelect;
+export type PortCheckRow = typeof portChecks.$inferSelect;
+export type OpenPortRow = typeof openPorts.$inferSelect;
 export type SiteManage = (typeof siteManage.enumValues)[number];
 export type SiteMode = (typeof siteMode.enumValues)[number];
 export type ReservationSource = (typeof reservationSource.enumValues)[number];

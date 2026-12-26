@@ -246,6 +246,20 @@ export function routerPollTimeoutMs(): number {
 	return ms;
 }
 
+/**
+ * PORT_CHECKS, `on` or `off`: the background open-port checks
+ * (ports.check-every-6h). Unset: on outside development and test, so a dev
+ * server or the e2e stack, whose devices have real LAN addresses, never
+ * probes them.
+ */
+export function portChecksEnabled(): boolean {
+	const value = env("PORT_CHECKS");
+	if (value === null) return !isDevOrTest();
+	if (value === "on") return true;
+	if (value === "off") return false;
+	throw new Error(`PORT_CHECKS must be "on" or "off" (got "${value}")`);
+}
+
 export function metricsPort(): number | null {
 	return parseMetricsPort(runtimeEnv.METRICS_PORT);
 }

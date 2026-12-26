@@ -3,6 +3,7 @@
  * (specs/001-device-registry). Client-safe: no server imports. Dates are ISO
  * strings; JSON values from the database are JSON text.
  */
+import type { WebScheme } from "./ports";
 import type { Role } from "./roles";
 
 export const SITE_MANAGES = ["observe", "manage"] as const;
@@ -63,6 +64,25 @@ export interface WouldBlockView {
 	lastAt: string;
 }
 
+/** One port the last check found open (ports.web-title). */
+export interface OpenPortView {
+	port: number;
+	/** The scheme that answered an HTTP request; null: no web page. */
+	scheme: WebScheme | null;
+	/** The page's title, when the answer had one. */
+	title: string | null;
+}
+
+/** The last check of one MAC's address (ports.replace-result). */
+export interface PortCheckView {
+	mac: string;
+	site: string;
+	ip: string;
+	checkedAt: string;
+	/** Sorted by port; empty: nothing open. */
+	open: OpenPortView[];
+}
+
 /** One Known device with everything the registry holds about it. */
 export interface KnownDeviceView {
 	id: string;
@@ -83,6 +103,8 @@ export interface KnownDeviceView {
 	reservations: ReservationView[];
 	/** Most counted first. */
 	wouldBlock: WouldBlockView[];
+	/** One per checked MAC, newest check first (ports.show-admin). */
+	ports: PortCheckView[];
 }
 
 export interface PersonView {

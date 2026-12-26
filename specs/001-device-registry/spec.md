@@ -168,6 +168,7 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - **One router entry for several MACs.** A router reservation that lists several MACs imports as one Known device owning all of them.
 - **A router upgrade that stops the agent.** The site falls back to no role enforcement rather than treating every device as a guest, and the registry shows the site as not syncing.
 - **A device that is away.** A device not seen in the last hour is not checked. The list keeps its last result with the time of that check.
+- **A house that cannot be reached.** When the tunnel or a site is down, every device there looks closed. Before checking a site's devices, the registry tries the site's router once; when it does not answer, that site's devices are not checked and keep their last result. A device that answers nothing at a site whose router answers is recorded with nothing open.
 - **A web page with a self-signed certificate.** The check accepts any certificate, so the title still shows. The link opens the page as it is.
 - **Deletion.** Deleting a named device removes its Site reservations and its name at every site, and makes it a guest everywhere.
 

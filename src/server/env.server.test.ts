@@ -23,6 +23,7 @@ import {
 	cloudSettings,
 	connectionBudget,
 	isCloud,
+	portChecksEnabled,
 	realtimeEnabled,
 	registryToken,
 	routerPollTimeoutMs,
@@ -164,6 +165,39 @@ describe("SIGNUP_MODE", () => {
 	test("an unknown mode is a configuration error", () => {
 		setEnv({ SIGNUP_MODE: "closed" });
 		expect(() => authConfig(noDb)).toThrow("SIGNUP_MODE");
+	});
+});
+
+describe("PORT_CHECKS", () => {
+	test.each<[string | undefined, boolean]>([
+		["production", true],
+		[undefined, true],
+		["development", false],
+		["test", false],
+	])(
+		"ports.check-every-6h: with NODE_ENV=%p and PORT_CHECKS unset the loop runs: %p",
+		(nodeEnv, expected) => {
+			setEnv({ NODE_ENV: nodeEnv, PORT_CHECKS: undefined });
+			expect(portChecksEnabled()).toBe(expected);
+		},
+	);
+
+	test.each<[string, string, boolean]>([
+		["production", "off", false],
+		["production", "on", true],
+		["test", "on", true],
+		["test", " off ", false],
+	])(
+		"ports.check-every-6h: NODE_ENV=%p PORT_CHECKS=%p gives %p",
+		(nodeEnv, value, expected) => {
+			setEnv({ NODE_ENV: nodeEnv, PORT_CHECKS: value });
+			expect(portChecksEnabled()).toBe(expected);
+		},
+	);
+
+	test("ports.check-every-6h: any other value is a configuration error", () => {
+		setEnv({ PORT_CHECKS: "maybe" });
+		expect(() => portChecksEnabled()).toThrow("PORT_CHECKS");
 	});
 });
 
