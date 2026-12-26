@@ -13,7 +13,7 @@ steps:
   - name: check-vars
     image: alpine:3.22@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
     commands:
-      - "[ -n \"$IMAGE_TAG\" ] || (echo 'IMAGE_TAG not set — refusing to deploy'; exit 1)"
+      - '[ -n "$IMAGE_TAG" ] || (echo ''IMAGE_TAG not set — refusing to deploy''; exit 1)'
 
   - name: deploy
     # Pinned by digest: this step runs as the cluster-admin woodpecker-agent SA.

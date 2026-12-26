@@ -10,7 +10,7 @@
 
 Terms in this spec are the glossary's: **Known device**, **Device owner**, **Device registry**, **Site reservation**, **Device role**, **Device merge**. A **Site** is one of Sofia, London, Valchedrym and Mladost 3. Its **main LAN** is the network its household devices join; its guest network is not part of this feature. An **admin** is a member of the app's admin group.
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing _(mandatory)_
 
 ### User Story 1 - One record per device, whatever site it is at (Priority: P1)
 
@@ -153,7 +153,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **A router upgrade that stops the agent.** The site falls back to no role enforcement rather than treating every device as a guest, and the registry shows the site as not syncing.
 - **Deletion.** Deleting a named device removes its Site reservations and its name at every site, and makes it a guest everywhere.
 
-## Requirements *(mandatory)*
+## Requirements _(mandatory)_
 
 ### Functional Requirements
 
@@ -257,7 +257,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **Merge suggestion**: an unnamed device, its likely match and the evidence.
 - **Sync conflict**: a router edit the registry overwrote or refused, with both versions.
 
-## Success Criteria *(mandatory)*
+## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 

@@ -9,12 +9,12 @@ Facts were read live on 2026-12-26 from the four site routers (read-only SSH), t
 - **Rationale**: All four routers have busybox, curl and uci. procd survives `network restart`, which kills `nohup` children (memory #688).
 - **Per-site settings**:
 
-  | Site | Firewall | MAC match | Egress to homelab | Poll | Connection flush |
-  |---|---|---|---|---|---|
-  | Sofia | fw3 iptables | ipset hash:mac | `-o br-lan -d <homelab and site nets>` in `forwarding_lan_rule` (transit link on br-lan) | long-poll | conntrack |
-  | London | fw3 iptables | ipset hash:mac | `-o wgclient1` | long-poll | conntrack |
-  | Valchedrym | fw3 iptables | `-m mac` rules (no ipset) | `-o WG` | 60 s poll, no resident curl | conntrack from opkg, on the extroot |
-  | Mladost 3 | fw4 nft | nft `ether_addr` sets declared in a `table-post` include, written out with their elements | `oifname "wg0"`, `chain-pre/forward_lan` include | 60 s poll | conntrack from opkg |
+  | Site       | Firewall     | MAC match                                                                                 | Egress to homelab                                                                        | Poll                        | Connection flush                    |
+  | ---------- | ------------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------- |
+  | Sofia      | fw3 iptables | ipset hash:mac                                                                            | `-o br-lan -d <homelab and site nets>` in `forwarding_lan_rule` (transit link on br-lan) | long-poll                   | conntrack                           |
+  | London     | fw3 iptables | ipset hash:mac                                                                            | `-o wgclient1`                                                                           | long-poll                   | conntrack                           |
+  | Valchedrym | fw3 iptables | `-m mac` rules (no ipset)                                                                 | `-o WG`                                                                                  | 60 s poll, no resident curl | conntrack from opkg, on the extroot |
+  | Mladost 3  | fw4 nft      | nft `ether_addr` sets declared in a `table-post` include, written out with their elements | `oifname "wg0"`, `chain-pre/forward_lan` include                                         | 60 s poll                   | conntrack from opkg                 |
 
 - **Firewall reloads [challenge]**:
   - GL reloads the firewall on every WAN lease renewal, and fw4 rebuilds include-declared sets on reload.

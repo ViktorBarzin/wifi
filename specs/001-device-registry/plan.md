@@ -18,12 +18,14 @@ The wifi app becomes the Device registry and is renamed `devices.viktorbarzin.me
 **Language/Version**: TypeScript on Bun (app); busybox `sh` (agent); Python 3 (phpipam-import); HCL (infra)
 
 **Primary Dependencies**:
+
 - App: TanStack Start, Drizzle, `@viktorbarzin/*`, plus an MQTT client (`mqtt` on npm; check its current API with context7 at build).
 - Routers: curl, uci, iptables/ipset or nft, conntrack, dnsmasq; `mosquitto-nossl` and `iwinfo` at Sofia and London.
 
 **Storage**: Postgres `wifi` database on the shared CNPG, additive migrations
 
 **Testing**:
+
 - App: `bun test ./src` and Playwright e2e with real Postgres and mock Authentik.
 - Agent: a shell test harness with a fake uci/iptables root and a stub server (infra).
 - Importer: `test_phpipam_import.py`.
@@ -33,10 +35,12 @@ The wifi app becomes the Device registry and is renamed `devices.viktorbarzin.me
 **Project Type**: web service + router agent + infra integrations
 
 **Performance Goals**:
+
 - A role change applies within 5 min (`outcome.role-applies-in-5min`).
 - A name follows within 1 h (`outcome.name-follows-in-1h`).
 
 **Constraints**:
+
 - Valchedrym has about 7 MB of free RAM, so the agent keeps no resident processes beyond itself.
 - Mladost 3's extroot may vanish.
 - A GL firmware upgrade drops boot links.
@@ -48,16 +52,16 @@ The wifi app becomes the Device registry and is renamed `devices.viktorbarzin.me
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-| Principle | Status |
-|---|---|
-| Every device is a guest until it has a role | Kept. A Known device with a null role is a guest at every site and on the tailnet. |
-| The router's firewall is the truth | Kept and widened. Each site router's agent rules are the truth for that site. `ROLE_ACCESS`, `EVERYONE_REACHES` and the `all`/`role` lines come from one table in `src/lib/roles.ts`, so the agent hard-codes no address. **Amend** the principle's wording from "the London router" to "each site router and the tailnet policy". |
-| The router API is a versioned text contract | Kept. `format=3` is new; `format=2` is unchanged until London moves. |
-| A role write and its notice are one transaction | Kept. Every write bumps the affected sites' `version` and NOTIFYs in one transaction. |
-| People set only their own device | Kept. Self-service now works at every site (`edit.own-role-self-service`). Renaming and merging their own devices is added for owners (`edit.owner-names-merges`), and a merge can never raise a role (`merge.no-role-gain`). **Amend** the principle to include it. |
-| Infra path only | Kept. The registry stays on infra `stacks/wifi`. |
+| Principle                                       | Status                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every device is a guest until it has a role     | Kept. A Known device with a null role is a guest at every site and on the tailnet.                                                                                                                                                                                                                                                 |
+| The router's firewall is the truth              | Kept and widened. Each site router's agent rules are the truth for that site. `ROLE_ACCESS`, `EVERYONE_REACHES` and the `all`/`role` lines come from one table in `src/lib/roles.ts`, so the agent hard-codes no address. **Amend** the principle's wording from "the London router" to "each site router and the tailnet policy". |
+| The router API is a versioned text contract     | Kept. `format=3` is new; `format=2` is unchanged until London moves.                                                                                                                                                                                                                                                               |
+| A role write and its notice are one transaction | Kept. Every write bumps the affected sites' `version` and NOTIFYs in one transaction.                                                                                                                                                                                                                                              |
+| People set only their own device                | Kept. Self-service now works at every site (`edit.own-role-self-service`). Renaming and merging their own devices is added for owners (`edit.owner-names-merges`), and a merge can never raise a role (`merge.no-role-gain`). **Amend** the principle to include it.                                                               |
+| Infra path only                                 | Kept. The registry stays on infra `stacks/wifi`.                                                                                                                                                                                                                                                                                   |
 
 Gate: pass, with two wording amendments, bumping the constitution to 1.1.0 in the first build commit. Post-design re-check: pass.
 

@@ -285,17 +285,17 @@ bun run intent load @tanstack/start-client-core#start-core/server-routes
 Use `bun run intent`, not `bunx intent`: another TanStack package ships an
 `intent` binary that shadows Intent's in `node_modules/.bin`.
 
-| Task | Load |
-|---|---|
-| Any Start work (start here) | `@tanstack/start-client-core#start-core`, `@tanstack/react-start#react-start` |
-| What runs where (server vs client vs both) | `@tanstack/start-client-core#start-core/execution-model` |
-| /api endpoints | `@tanstack/start-client-core#start-core/server-routes` |
-| Server functions (UI RPC) | `@tanstack/start-client-core#start-core/server-functions` |
-| Middleware, request context | `@tanstack/start-client-core#start-core/middleware` |
-| Sessions, auth guards | `@tanstack/start-client-core#start-core/auth-server-primitives`, `@tanstack/router-core#router-core/auth-and-guards` |
-| Routes, loaders, search params, navigation | `@tanstack/router-core#router-core` and its sub-skills |
-| Build and deploy | `@tanstack/start-client-core#start-core/deployment` |
-| Habits from Next.js | `@tanstack/react-start#lifecycle/migrate-from-nextjs` |
+| Task                                       | Load                                                                                                                 |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Any Start work (start here)                | `@tanstack/start-client-core#start-core`, `@tanstack/react-start#react-start`                                        |
+| What runs where (server vs client vs both) | `@tanstack/start-client-core#start-core/execution-model`                                                             |
+| /api endpoints                             | `@tanstack/start-client-core#start-core/server-routes`                                                               |
+| Server functions (UI RPC)                  | `@tanstack/start-client-core#start-core/server-functions`                                                            |
+| Middleware, request context                | `@tanstack/start-client-core#start-core/middleware`                                                                  |
+| Sessions, auth guards                      | `@tanstack/start-client-core#start-core/auth-server-primitives`, `@tanstack/router-core#router-core/auth-and-guards` |
+| Routes, loaders, search params, navigation | `@tanstack/router-core#router-core` and its sub-skills                                                               |
+| Build and deploy                           | `@tanstack/start-client-core#start-core/deployment`                                                                  |
+| Habits from Next.js                        | `@tanstack/react-start#lifecycle/migrate-from-nextjs`                                                                |
 
 ## Server-only code lives in `*.server.ts`
 
@@ -331,16 +331,16 @@ calling it done.
 
 ## Which package owns what
 
-| Package | Owns | Wired in |
-|---|---|---|
-| `@viktorbarzin/log` | JSON-lines logs with OpenTelemetry field names (app-kit ADR-0002), the per-request log context, console redirection | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts` |
-| `@viktorbarzin/runtime` | process singletons, idle timeout, drain and shutdown, error envelope, zod body/query validation, anti-framing headers, `/healthz` | `start.ts`, `nitro-plugin.server.ts`, `/api` routes |
-| `@viktorbarzin/metrics` | the process registry, `http_requests_total` and `http_request_duration_seconds`, `/metrics` on METRICS_PORT | `start.ts`, `nitro-plugin.server.ts` |
-| `@viktorbarzin/pg` | the pool (password file re-read per connection), the connection budget, migrations under an advisory lock, the migrate CLI, test databases | `db.server.ts`, `env.server.ts`, `entrypoints/migrate.ts` |
-| `@viktorbarzin/oidc-token` | bearer JWT verification (RS256, issuer, audience, exp) | through `@viktorbarzin/auth` |
-| `@viktorbarzin/auth` | Better Auth sign-in, sessions, membership re-checks, request + approve, CSRF; cloud mode (`createCloudAuth`) | `auth.server.ts`, `routes/api/auth/*`, `start.ts` |
-| `@viktorbarzin/realtime` | LISTEN/NOTIFY, the SSE hub, the browser client, the query-invalidation hook | `realtime.server.ts`, `routes/api/events.ts`, `routes/index.tsx` |
-| `@viktorbarzin/telemetry` | the Rybbit script (pageviews, replay), product events, Sentry init | `components/telemetry.tsx`, `routes/__root.tsx`, `nitro-plugin.server.ts` |
+| Package                    | Owns                                                                                                                                       | Wired in                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `@viktorbarzin/log`        | JSON-lines logs with OpenTelemetry field names (app-kit ADR-0002), the per-request log context, console redirection                        | everywhere, `nitro-plugin.server.ts`, `start.ts`, `auth.server.ts`        |
+| `@viktorbarzin/runtime`    | process singletons, idle timeout, drain and shutdown, error envelope, zod body/query validation, anti-framing headers, `/healthz`          | `start.ts`, `nitro-plugin.server.ts`, `/api` routes                       |
+| `@viktorbarzin/metrics`    | the process registry, `http_requests_total` and `http_request_duration_seconds`, `/metrics` on METRICS_PORT                                | `start.ts`, `nitro-plugin.server.ts`                                      |
+| `@viktorbarzin/pg`         | the pool (password file re-read per connection), the connection budget, migrations under an advisory lock, the migrate CLI, test databases | `db.server.ts`, `env.server.ts`, `entrypoints/migrate.ts`                 |
+| `@viktorbarzin/oidc-token` | bearer JWT verification (RS256, issuer, audience, exp)                                                                                     | through `@viktorbarzin/auth`                                              |
+| `@viktorbarzin/auth`       | Better Auth sign-in, sessions, membership re-checks, request + approve, CSRF; cloud mode (`createCloudAuth`)                               | `auth.server.ts`, `routes/api/auth/*`, `start.ts`                         |
+| `@viktorbarzin/realtime`   | LISTEN/NOTIFY, the SSE hub, the browser client, the query-invalidation hook                                                                | `realtime.server.ts`, `routes/api/events.ts`, `routes/index.tsx`          |
+| `@viktorbarzin/telemetry`  | the Rybbit script (pageviews, replay), product events, Sentry init                                                                         | `components/telemetry.tsx`, `routes/__root.tsx`, `nitro-plugin.server.ts` |
 
 Only `src/server/env.server.ts` reads `process.env`. It maps the Terraform
 app module's env contract, or Cloud's `CLOUD_*` contract, onto the package
@@ -357,15 +357,15 @@ Telemetry is on by default (app-kit ADR-0002, infra ADR-0041). It starts
 whenever `TELEMETRY_WRITE_KEY` (or `TELEMETRY_WRITE_KEY_FILE`) is set, and
 stays off in local runs and tests, which have no key.
 
-| Env | Meaning | Default |
-|---|---|---|
-| `TELEMETRY_WRITE_KEY` | the app's write key, Vault `secret/rybbit` `write_keys` | unset: telemetry off |
-| `SENTRY_DSN` | the GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>` | unset: no error reports |
-| `TELEMETRY_SITE_ID` | the Rybbit site | `app.telemetry.siteId` (1) |
-| `TELEMETRY_EVENTS_URL` | the event pipeline, for server-side events | `http://event-pipeline.rybbit.svc.cluster.local` |
-| `SERVICE_VERSION` | the release: on Cloud, the running Deploy's commit; elsewhere, set in the image by this repo's CI build | `dev` |
-| `DEPLOYMENT_ENVIRONMENT` | `deployment.environment.name` | `production` when `NODE_ENV=production`, else `dev` |
-| `TELEMETRY` | `off` to opt out at run time | on |
+| Env                      | Meaning                                                                                                 | Default                                             |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `TELEMETRY_WRITE_KEY`    | the app's write key, Vault `secret/rybbit` `write_keys`                                                 | unset: telemetry off                                |
+| `SENTRY_DSN`             | the GlitchTip DSN, `https://<key>@<app host>/_t/x/<project>`                                            | unset: no error reports                             |
+| `TELEMETRY_SITE_ID`      | the Rybbit site                                                                                         | `app.telemetry.siteId` (1)                          |
+| `TELEMETRY_EVENTS_URL`   | the event pipeline, for server-side events                                                              | `http://event-pipeline.rybbit.svc.cluster.local`    |
+| `SERVICE_VERSION`        | the release: on Cloud, the running Deploy's commit; elsewhere, set in the image by this repo's CI build | `dev`                                               |
+| `DEPLOYMENT_ENVIRONMENT` | `deployment.environment.name`                                                                           | `production` when `NODE_ENV=production`, else `dev` |
+| `TELEMETRY`              | `off` to opt out at run time                                                                            | on                                                  |
 
 To opt out for good, set `telemetry.enabled: false` in `src/app.config.ts`.
 

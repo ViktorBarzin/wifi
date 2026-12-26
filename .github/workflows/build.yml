@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0      # full history + tags so svu sees the last vX.Y.Z
+          fetch-depth: 0 # full history + tags so svu sees the last vX.Y.Z
           fetch-tags: true
       # Auto-semver (svu): tag-only, pushed to CANONICAL Forgejo (GitHub tags
       # would be wiped by the next mirror sync). Best-effort: never blocks the

@@ -5,71 +5,81 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 ## Tables
 
 ### `sites`
-| Column | Type | Rules |
-|---|---|---|
-| `id` | text PK | `sofia`, `london`, `valchedrym`, `mladost3`; phase 1 seeds only `london` and `sofia`, the other two rows come in phase 2 |
-| `lan_cidr` | cidr | the main LAN; sightings and reservations outside it are ignored |
-| `manage` | enum `observe`/`manage` | phase 1: London `manage`, Sofia `observe`; no reservations or role rules go to an observed site (`site.observe-only`) |
-| `mode` | enum `log`/`enforce` | new site starts `log` (`role.site-mode`) |
-| `version` | bigint, default 0 | bumped with NOTIFY in the same transaction as any change that site's router must apply |
-| `last_sync_at` | timestamptz | `sync.site-status`; stale after 10 min |
-| `last_router_set` | jsonb null | the router's reservation set at last sync (R3) |
-| `pool_start`, `pool_end` | inet null | the dynamic range the agent reports (`reservation.outside-pool`) |
-| `ha_site` | bool, default false | Sofia and London: the site runs presence (R6) |
+
+| Column                   | Type                    | Rules                                                                                                                    |
+| ------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `id`                     | text PK                 | `sofia`, `london`, `valchedrym`, `mladost3`; phase 1 seeds only `london` and `sofia`, the other two rows come in phase 2 |
+| `lan_cidr`               | cidr                    | the main LAN; sightings and reservations outside it are ignored                                                          |
+| `manage`                 | enum `observe`/`manage` | phase 1: London `manage`, Sofia `observe`; no reservations or role rules go to an observed site (`site.observe-only`)    |
+| `mode`                   | enum `log`/`enforce`    | new site starts `log` (`role.site-mode`)                                                                                 |
+| `version`                | bigint, default 0       | bumped with NOTIFY in the same transaction as any change that site's router must apply                                   |
+| `last_sync_at`           | timestamptz             | `sync.site-status`; stale after 10 min                                                                                   |
+| `last_router_set`        | jsonb null              | the router's reservation set at last sync (R3)                                                                           |
+| `pool_start`, `pool_end` | inet null               | the dynamic range the agent reports (`reservation.outside-pool`)                                                         |
+| `ha_site`                | bool, default false     | Sofia and London: the site runs presence (R6)                                                                            |
 
 ### `people`
-| Column | Type | Rules |
-|---|---|---|
-| `id` | uuid PK | |
-| `name` | text unique | |
-| `auth_sub` | text unique null | the Authentik account, if any |
-| `ha_person_sofia`, `ha_person_london` | text null | HA `person.*` ids |
+
+| Column                                | Type             | Rules                         |
+| ------------------------------------- | ---------------- | ----------------------------- |
+| `id`                                  | uuid PK          |                               |
+| `name`                                | text unique      |                               |
+| `auth_sub`                            | text unique null | the Authentik account, if any |
+| `ha_person_sofia`, `ha_person_london` | text null        | HA `person.*` ids             |
 
 ### `known_devices`
-| Column | Type | Rules |
-|---|---|---|
-| `id` | uuid PK | |
-| `name` | text unique null | lower-case DNS label (`name.unique`) |
-| `owner_id` | uuid null → `people` on delete set null | |
-| `role` | enum null | `role.fixed-list`; null = guest |
-| `tailnet_node_id` | bigint unique null | Headscale node id (`device.tailnet-link`); flagged when the node disappears |
-| `last_site` | text null → `sites`, `last_seen_at` timestamptz | derived on each sighting (`device.last-seen-site`) |
-| `created_at`, `updated_at`, `updated_by` | | |
+
+| Column                                   | Type                                            | Rules                                                                       |
+| ---------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `id`                                     | uuid PK                                         |                                                                             |
+| `name`                                   | text unique null                                | lower-case DNS label (`name.unique`)                                        |
+| `owner_id`                               | uuid null → `people` on delete set null         |                                                                             |
+| `role`                                   | enum null                                       | `role.fixed-list`; null = guest                                             |
+| `tailnet_node_id`                        | bigint unique null                              | Headscale node id (`device.tailnet-link`); flagged when the node disappears |
+| `last_site`                              | text null → `sites`, `last_seen_at` timestamptz | derived on each sighting (`device.last-seen-site`)                          |
+| `created_at`, `updated_at`, `updated_by` |                                                 |                                                                             |
 
 Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reservations` row exists, and `last_seen_at < now() - 30 days` (`retention.unnamed-30-days`).
 
 ### `device_macs`
-| Column | Type | Rules |
-|---|---|---|
-| `mac` | macaddr PK | one MAC belongs to exactly one Known device |
-| `device_id` | uuid → `known_devices` on delete cascade | |
-| `extender` | text null | the extender that made it (`device.extender-mac`) |
+
+| Column      | Type                                     | Rules                                             |
+| ----------- | ---------------------------------------- | ------------------------------------------------- |
+| `mac`       | macaddr PK                               | one MAC belongs to exactly one Known device       |
+| `device_id` | uuid → `known_devices` on delete cascade |                                                   |
+| `extender`  | text null                                | the extender that made it (`device.extender-mac`) |
 
 ### `sightings`
-| Column | Type | Rules |
-|---|---|---|
-| `mac` | macaddr → `device_macs` on delete cascade | |
-| `site` | text → `sites` | |
-| `ip` inet, `hostname` text null, `last_seen_at` | | PK (`mac`, `site`) (`device.sightings`) |
+
+| Column                                          | Type                                      | Rules                                   |
+| ----------------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| `mac`                                           | macaddr → `device_macs` on delete cascade |                                         |
+| `site`                                          | text → `sites`                            |                                         |
+| `ip` inet, `hostname` text null, `last_seen_at` |                                           | PK (`mac`, `site`) (`device.sightings`) |
 
 ### `site_reservations`
-| Column | Type | Rules |
-|---|---|---|
-| `mac` | macaddr → `device_macs` on delete cascade | PK (`mac`, `site`) (`reservation.one-per-mac-per-site`) |
-| `site` | text → `sites` | |
-| `ip` | inet null | unique per site; null = pending (`reservation.pending-when-full`) |
-| `source` | enum `registry`/`router` | where it was last edited |
+
+| Column   | Type                                      | Rules                                                             |
+| -------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| `mac`    | macaddr → `device_macs` on delete cascade | PK (`mac`, `site`) (`reservation.one-per-mac-per-site`)           |
+| `site`   | text → `sites`                            |                                                                   |
+| `ip`     | inet null                                 | unique per site; null = pending (`reservation.pending-when-full`) |
+| `source` | enum `registry`/`router`                  | where it was last edited                                          |
 
 ### `sync_conflicts`
+
 `id` uuid, `site`, `device_id` null (on delete set null), `kind` (`overwritten`/`refused`/`mass_delete`/`dhcp_test_failed`), `router_value` jsonb, `registry_value` jsonb, `at`, `dismissed_at`. Serves `sync.registry-wins-ties` and `sync.reject-clash`.
 
 ### `merge_suggestions`
+
 `device_id` (unnamed), `target_id` (both → `known_devices` on delete cascade), `evidence` text[], `at`, `dismissed_at`. PK (`device_id`, `target_id`); `device_id` ≠ `target_id`. Never acted on automatically (`merge.never-automatic`).
 
 ### `would_block`
+
 `site`, `mac`, `dst` inet, `port`, `count`, `last_at`. PK (`site`, `mac`, `dst`, `port`). `port` is text holding `<proto>/<port>`, for example `tcp/443`. `mac` has no foreign key, so a count for a MAC not yet sighted is kept. Fed by the agent's unsampled counters in log mode (`role.log-would-block`).
 
 ### `reserved_names`
+
 `name` PK. Names the registry never gives out (`wpad`, `localhost`, `isatap`, `router`, `gateway` and the infra host names phpipam-import publishes), next to the live Technitium check (`name.unique`). Migration 0007 seeds the list; an admin edits it.
 
 ## State changes
