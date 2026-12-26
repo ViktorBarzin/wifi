@@ -1,6 +1,7 @@
 /**
- * The London Wi-Fi roles. Client-safe: no server imports. A device with no
- * role is a guest; the router keeps only the devices that have one.
+ * The Device roles, the same at every site (role.fixed-list). Client-safe: no
+ * server imports. A device with no role is a guest; the routers keep only the
+ * devices that have one.
  */
 export const ROLES = [
 	"admin",
@@ -39,8 +40,8 @@ export function mayAssignOwn(who: Who, role: Role | null): boolean {
 
 /**
  * What each role reaches in Sofia, in plain words, for the role map. The
- * router's rules are the truth (infra scripts/london-flint/london-roles.sh,
- * firewall()); change both together.
+ * routers build their rules from ROLE_GRANTS and EVERYONE_GRANTS below
+ * (infra scripts/site-agent); change the words and the grants together.
  */
 export const ROLE_ACCESS: Record<Role | "guest", readonly string[]> = {
 	admin: ["all of Sofia"],
@@ -58,12 +59,13 @@ export const ROLE_ACCESS: Record<Role | "guest", readonly string[]> = {
 	guest: [],
 };
 
-/** What every device on the London Wi-Fi reaches, whatever its role. */
+/** What every device on a main LAN reaches, whatever its role. */
 export const EVERYONE_REACHES = [
 	"the internet",
 	"devices in the flat",
 	"this page",
 	"the log collector",
+	"the cluster's web services",
 ] as const;
 
 /** The roles from most access to least, guest last. */
@@ -76,3 +78,60 @@ export const ROLES_BY_ACCESS: readonly (Role | "guest")[] = [
 	"iot",
 	"guest",
 ];
+
+/**
+ * One destination a role reaches: a CIDR and either a protocol with ports in
+ * iptables multiport syntax (`443`, `80,443`, `8000:8100`), or every protocol
+ * and port (`proto: "any"`, `ports: "any"`).
+ */
+export interface Grant {
+	dst: string;
+	proto: "tcp" | "udp" | "any";
+	ports: string;
+}
+
+/** `<dst> <proto>/<ports>`, or `<dst> any`: a grant as the router contract's `all` and `role` lines write it. */
+export function grantSpec(grant: Grant): string {
+	return grant.proto === "any"
+		? `${grant.dst} any`
+		: `${grant.dst} ${grant.proto}/${grant.ports}`;
+}
+
+const SIGNIN = "10.0.20.215/32";
+const SYSLOG = "10.0.20.208/32";
+const TRAEFIK = "10.0.20.203/32";
+
+/**
+ * What every device on a main LAN reaches on its way to the homelab: the
+ * sign-in page, the log collector and the cluster's web entry point
+ * (role.everyone-reaches).
+ */
+export const EVERYONE_GRANTS: readonly Grant[] = [
+	{ dst: SIGNIN, proto: "tcp", ports: "443" },
+	{ dst: SYSLOG, proto: "tcp", ports: "514" },
+	{ dst: TRAEFIK, proto: "tcp", ports: "443" },
+];
+
+/**
+ * What each role reaches beyond EVERYONE_GRANTS, the same at every site and
+ * on the tailnet (role.same-everywhere). Every role has at least one grant,
+ * since the router agent refuses a device whose role has none; iot reaches
+ * nothing extra, so its one grant repeats the sign-in page.
+ */
+export const ROLE_GRANTS: Record<Role, readonly Grant[]> = {
+	admin: [{ dst: "0.0.0.0/0", proto: "any", ports: "any" }],
+	storage: [{ dst: "192.168.1.13/32", proto: "tcp", ports: "445" }],
+	"infra-ha": [
+		// NAS backups.
+		{ dst: "192.168.1.127/32", proto: "tcp", ports: "2049" },
+		// Journal upload, the vacuum camera (RTSP and HTTP), the history database.
+		{ dst: "10.0.20.200/32", proto: "tcp", ports: "19532,8554,8080,5432" },
+		// The Kubernetes API, to start and stop the vacuum camera.
+		{ dst: "10.0.20.100/32", proto: "tcp", ports: "6443" },
+		// Frigate camera events, through Traefik.
+		{ dst: TRAEFIK, proto: "tcp", ports: "443" },
+	],
+	"infra-k8s": [{ dst: "10.0.20.0/24", proto: "any", ports: "any" }],
+	media: [{ dst: TRAEFIK, proto: "tcp", ports: "443" }],
+	iot: [{ dst: SIGNIN, proto: "tcp", ports: "443" }],
+};

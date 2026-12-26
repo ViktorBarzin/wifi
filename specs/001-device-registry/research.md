@@ -53,12 +53,12 @@ Facts were read live on 2026-12-26 from the four site routers (read-only SSH), t
 ## R4. Names reach DNS through phpipam-import
 
 - **Decision**:
-  - phpipam-import reads `GET /api/registry/names` and publishes each registry name once, at its last-seen site, with A and PTR records and no site suffix. This covers Sofia (`name.sofia-forward-records`).
+  - phpipam-import reads `GET /api/registry/names` and publishes each registry name once, at its last-seen site, with A and PTR records, as the registry holds it, with no site suffix added. This covers Sofia (`name.sofia-forward-records`).
   - A name already used in the zone by another writer is refused when it is written in the registry. The registry asks Technitium, and also checks a reserved list (`wpad`, `localhost`, infra host names) (`name.unique`).
   - Hand rows keep winning in the importer.
   - The importer stays the only writer of these records.
 - **Latency [challenge]**: the importer runs every 30 minutes, with a TTL of 300 s. Handling registry names in one pass, not per site, removes the two-run delay. One hour is the honest bound (`name.resolves-last-seen`, `outcome.name-follows-in-1h`).
-- **Migration [challenge]**: 8 of the 16 London names end in `-london`. Each loses the suffix when the bare name is free (`migrate.london-data`).
+- **Migration [challenge]**: 8 of the 16 London names end in `-london`. All 8 are London-only devices, and about 15 infra consumers use those names, so every name moves unchanged (`migrate.london-data`, `name.no-site-suffix`).
 - **Alternatives considered**: The registry writes Technitium directly. Rejected, because the importer owns the PTR zones exactly (`sync_ptrs`), so a second writer's records would be deleted.
 
 ## R5. Tailnet roles added through a registry-pushed Headscale policy

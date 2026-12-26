@@ -217,51 +217,59 @@ are, except where this section says otherwise.
 
 ## This app
 
-`wifi` holds the London Wi-Fi roles. Every device on the one shared-password
-Wi-Fi is a guest unless it has a role (`admin`, `storage`, `iot`, `infra-ha`,
-`infra-k8s`, `media`; `src/lib/roles.ts`). The router agent must know a role
-before this app sends it: it refuses a list with an unknown role. The London router (a GL.iNet Flint 2) keeps
-the roles in ipsets keyed by MAC and syncs them from this app. Design: infra
-`docs/plans/2026-11-22-london-network-roles-design.md`. It runs only on the
-infra path (infra `stacks/wifi`), never on Cloud: the router and the London
-proxy reach it there, so the template's Cloud-mode tests are removed.
+`wifi` is the Device registry (`specs/001-device-registry`, infra ADR-0059):
+one Known device per physical device across the sites, each with its MACs,
+an optional name, Device owner and Device role (`admin`, `storage`, `iot`,
+`infra-ha`, `infra-k8s`, `media`; `src/lib/roles.ts`; no role: guest at every
+site). Each site's router runs an agent that syncs from this app and keeps
+roles in ipsets keyed by MAC. Phase 1 manages London (enforce) and observes
+Sofia (sightings and presence only); `sites.manage` and `sites.mode` hold
+that. It runs only on the infra path (infra `stacks/wifi`), never on Cloud:
+the routers and the London proxy reach it there, so the template's
+Cloud-mode tests are removed.
 
-- **Tables** (`schema.server.ts`): `devices` (from the router's lease table,
-  never deleted), `device_roles` (no row: guest), `device_names` (a name,
-  served as `<name>.viktorbarzin.lan`, and an optional fixed 192.168.8.x
-  address; both unique) and the one-row `sync_state` (`roles_version`,
-  `leases_hash`, `last_router_poll`).
-- **Role and name writes** (`setRole`, `setName` in `wifi.server.ts`) bump
-  `roles_version`, the version of the router's list, and publish on the
-  realtime channel `wifi_roles` in the same transaction. `setName` refuses
-  (409) a name or address another device has, or an address another device
-  leased in the last 24 h.
-- **Router API** (text/plain, `Authorization: Bearer $ROUTER_TOKEN`, 401
-  with no body otherwise): `GET /api/router/roles?since=<int>&leases=<sha256>[&format=2]`
-  is a long poll held up to `ROUTER_POLL_TIMEOUT_MS` (50 s). It answers at
-  once when `roles_version` differs from `since`, else when a role write's
-  NOTIFY arrives on the pod's one LISTEN connection (`router.server.ts`).
-  Body: `version <N>` plus the list sorted by MAC, or
-  `unchanged <N>`; then `leases needed` or `leases ok`. Every line ends in
-  `\n`. The list in format 1 is `<mac> <role>` for devices with a role; in
-  format 2 (the router agent since 2026-11-22) it is
-  `<mac> <role|guest> <name|-> <fixed ip|->` for devices with a role or a
-  name. `PUT /api/router/leases` takes `<mac> <ip> <hostname-or-*>` lines,
-  upserts `devices`, stores the body's SHA-256 and answers 204, or 400 with
-  the first bad line.
-- **Pages**: `/` finds this device by `X-Real-IP` (the London proxy and
-  Traefik both overwrite it) and lets a signed-in person give it their role
-  (admins group: `admin`, users group: `storage`) or make it a guest
-  (`assignOwnDevice`). `/admin` lists every device with a role select
-  and a name and fixed-address form; admins only. `/admin/requests` is the
-  template's. Both `/` and `/admin` show the role map
-  (`src/components/role-map.tsx`): what each role reaches, from `ROLE_ACCESS`
-  in `src/lib/roles.ts`. The router's rules are the truth (infra
-  `scripts/london-flint/london-roles.sh`, `firewall()`); change both together.
-- **Metrics**: `wifi_router_last_poll_timestamp_seconds` (read from
-  `sync_state` at scrape time) and `wifi_role_changes_total`.
-- **Env** beyond the template's: `ROUTER_TOKEN` (or `ROUTER_TOKEN_FILE`),
-  and `ROUTER_POLL_TIMEOUT_MS` (optional; tests set it short).
+- **Tables** (`schema.server.ts`, `data-model.md`): `sites`, `people`,
+  `known_devices`, `device_macs` (one MAC, one device), `sightings` (per MAC
+  per site), `site_reservations` (per MAC per site; null address: pending),
+  `sync_conflicts`, `merge_suggestions`, `would_block`, `reserved_names`. The
+  London tables `devices`, `device_roles`, `device_names` were copied in by
+  migration 0007 and are read by nothing; `sync_state` keeps the format-2
+  lease hash and poll time.
+- **Writes** (`registry.server.ts`): every write a router must apply bumps
+  the affected sites' `version` and publishes `keys: [deviceKeys.all]` on the
+  realtime channel `wifi_roles` in the same transaction. The people rules
+  live there too: owners rename and merge their own devices, a non-admin's
+  merge keeps a role only when both devices had it, self-service sets only
+  your own role or guest. Names are unique, never reserved and carry no site
+  suffix; the live `viktorbarzin.lan` check and Home Assistant model evidence
+  are injectable interfaces with no-op defaults (the app holds no Technitium
+  or HA token).
+- **Router API** (text/plain, `Authorization: Bearer <site token>`; the token
+  picks the site): format 3 (`contracts/router-api.md`) serves `site-agent`
+  at every site. Format 1 and 2 (`GET /api/router/roles`, `PUT
+  /api/router/leases`) still serve London from the new tables, for the
+  `london-roles` agent and as its rollback path. Tokens: `ROUTER_TOKEN`
+  (legacy, London), `ROUTER_TOKEN_LONDON`, `ROUTER_TOKEN_SOFIA`, each also as
+  `*_FILE`.
+- **Consumers** (`contracts/consumers.md`, cluster only): `GET
+  /api/registry/names` for phpipam-import (`REGISTRY_TOKEN_PHPIPAM`) and `GET
+  /api/registry/macs.tsv` for the ClickHouse dictionary
+  (`REGISTRY_TOKEN_CLICKHOUSE`). Each accepts only its own token; nginx and
+  Traefik answer 403 for `/api/registry/`.
+- **Pages**: `/` finds this device by `X-Real-IP` at any site and lets a
+  signed-in member claim it, give it their own role (admins `admin`, members
+  `storage`) or make it a guest, rename the devices they own and confirm
+  merges between them. `/admin` (devices, every field), `/admin/people`,
+  `/admin/merges`, `/admin/conflicts` and `/admin/sites` (sync status, mode,
+  managed or observed) are for admins; `/admin/requests` is the template's.
+  Server functions are in `src/server/registry.functions.ts`; the format-2
+  ones in `wifi.functions.ts` stay for tabs opened before the registry. The
+  role map (`src/components/role-map.tsx`) shows `ROLE_ACCESS`; the routers'
+  rules are the truth (infra `scripts/site-agent`), so change both together.
+- **Metrics**: `wifi_router_last_poll_timestamp_seconds`,
+  `wifi_site_last_sync_timestamp_seconds{site}` and `wifi_role_changes_total`.
+- **Env** beyond the template's: the router and consumer tokens above, and
+  `ROUTER_POLL_TIMEOUT_MS` (optional; tests set it short).
 
 ## Load the TanStack skills before you write Start or Router code
 

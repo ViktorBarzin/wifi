@@ -63,6 +63,8 @@ Gate: pass, with two wording amendments, bumping the constitution to 1.1.0 in th
 
 ## Delivery order
 
+**Phase 1** (Viktor's go, 2026-12-26) is steps 1, 2, 5 and 7, with Sofia observed only: its agent reports sightings and runs presence, and writes no reservations or firewall rules. **Phase 2** is steps 3, 4, 6, 8 and 9.
+
 Each step leaves every site working and can be checked on its own (quickstart rows in brackets).
 
 1. **Registry core.** Migrations, the London migration, merge and suggestion logic, the UI for devices, people, merges, conflicts and site status. `format=2` still serves London from the new tables. [1]

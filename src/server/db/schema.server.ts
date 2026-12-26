@@ -1,20 +1,31 @@
 /**
  * The app's Drizzle schema: the identity tables from @viktorbarzin/auth plus
- * this app's own: devices, device_roles, device_names and sync_state. `bun run db:generate` writes migrations to drizzle/.
+ * this app's own. The Device registry tables (specs/001-device-registry/
+ * data-model.md) sit beside the London tables (devices, device_roles,
+ * device_names, sync_state), which stay until nothing reads them.
+ * `bun run db:generate` writes migrations to drizzle/.
  * Migrations are additive (expand, then contract in a later release), so the
  * previous image stays a working rollback.
  */
 import { sql } from "drizzle-orm";
 import {
 	bigint,
+	boolean,
 	check,
+	cidr,
 	index,
+	inet,
+	jsonb,
+	macaddr,
 	pgEnum,
 	pgTable,
+	primaryKey,
 	smallint,
 	text,
 	timestamp,
+	unique,
 	uniqueIndex,
+	uuid,
 } from "drizzle-orm/pg-core";
 
 import { ROLES } from "#/lib/roles";
@@ -94,3 +105,220 @@ export const syncState = pgTable(
 	},
 	(table) => [check("sync_state_one_row", sql`${table.id} = 1`)],
 );
+
+// Device registry (specs/001-device-registry/data-model.md).
+
+const at = (name: string) =>
+	timestamp(name, { withTimezone: true, mode: "date" });
+
+/** observe: sightings and presence only; manage: the registry writes reservations and role rules (site.observe-only). */
+export const siteManage = pgEnum("site_manage", ["observe", "manage"]);
+/** log: count would-block connections; enforce: reject them (role.site-mode). */
+export const siteMode = pgEnum("site_mode", ["log", "enforce"]);
+/** Where a Site reservation was last edited. */
+export const reservationSource = pgEnum("reservation_source", [
+	"registry",
+	"router",
+]);
+export const conflictKind = pgEnum("conflict_kind", [
+	"overwritten",
+	"refused",
+	"mass_delete",
+	"dhcp_test_failed",
+]);
+
+/** One Site: sofia, london, valchedrym, mladost3. */
+export const sites = pgTable("sites", {
+	id: text("id").primaryKey(),
+	/** The main LAN; sightings and reservations outside it are ignored. */
+	lanCidr: cidr("lan_cidr").notNull(),
+	manage: siteManage("manage").default("observe").notNull(),
+	mode: siteMode("mode").default("log").notNull(),
+	/** Bumped, with a NOTIFY in the same transaction, by any change this site's router must apply. */
+	version: bigint("version", { mode: "number" }).default(0).notNull(),
+	lastSyncAt: at("last_sync_at"),
+	/** The router's reservation set at the last sync (research R3). */
+	lastRouterSet: jsonb("last_router_set"),
+	/** The DHCP pool the agent reports (reservation.outside-pool). */
+	poolStart: inet("pool_start"),
+	poolEnd: inet("pool_end"),
+	/** The site runs presence for its Home Assistant. */
+	haSite: boolean("ha_site").default(false).notNull(),
+});
+
+/** A household person who can own devices (owner.people-list). */
+export const people = pgTable("people", {
+	id: uuid("id").primaryKey().defaultRandom(),
+	name: text("name").notNull().unique(),
+	/** The Authentik `sub`, if the person signs in. */
+	authSub: text("auth_sub").unique(),
+	haPersonSofia: text("ha_person_sofia"),
+	haPersonLondon: text("ha_person_london"),
+});
+
+/** One physical device across every site (device.one-record-many-macs). */
+export const knownDevices = pgTable("known_devices", {
+	id: uuid("id").primaryKey().defaultRandom(),
+	/** One lowercase DNS label (#/lib/names isValidName); null: unnamed. */
+	name: text("name").unique(),
+	ownerId: uuid("owner_id").references(() => people.id, {
+		onDelete: "set null",
+	}),
+	/** Null: a guest at every site. */
+	role: deviceRole("role"),
+	/** The Headscale node id (device.tailnet-link). */
+	tailnetNodeId: bigint("tailnet_node_id", { mode: "number" }).unique(),
+	/** The site and time of the most recent sighting of any of its MACs (device.last-seen-site). */
+	lastSite: text("last_site").references(() => sites.id),
+	lastSeenAt: at("last_seen_at"),
+	createdAt: at("created_at").defaultNow().notNull(),
+	updatedAt: at("updated_at").defaultNow().notNull(),
+	/** The OIDC `sub` of whoever changed it last, or `migration`. */
+	updatedBy: text("updated_by"),
+});
+
+/** A MAC belongs to exactly one Known device. */
+export const deviceMacs = pgTable(
+	"device_macs",
+	{
+		mac: macaddr("mac").primaryKey(),
+		deviceId: uuid("device_id")
+			.notNull()
+			.references(() => knownDevices.id, { onDelete: "cascade" }),
+		/** The MAC-rewriting extender that made it (device.extender-mac). */
+		extender: text("extender"),
+	},
+	(table) => [index("device_macs_device_id_idx").on(table.deviceId)],
+);
+
+/** One MAC at one site (device.sightings). */
+export const sightings = pgTable(
+	"sightings",
+	{
+		mac: macaddr("mac")
+			.notNull()
+			.references(() => deviceMacs.mac, { onDelete: "cascade" }),
+		site: text("site")
+			.notNull()
+			.references(() => sites.id),
+		ip: inet("ip").notNull(),
+		/** What the device announced; null when it sent none. */
+		hostname: text("hostname"),
+		lastSeenAt: at("last_seen_at").defaultNow().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.mac, table.site] })],
+);
+
+/** The fixed address one MAC gets at one site (reservation.one-per-mac-per-site). */
+export const siteReservations = pgTable(
+	"site_reservations",
+	{
+		mac: macaddr("mac")
+			.notNull()
+			.references(() => deviceMacs.mac, { onDelete: "cascade" }),
+		site: text("site")
+			.notNull()
+			.references(() => sites.id),
+		/** Null: pending, no free address yet (reservation.pending-when-full). */
+		ip: inet("ip"),
+		source: reservationSource("source").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.mac, table.site] }),
+		unique("site_reservations_site_ip_key").on(table.site, table.ip),
+	],
+);
+
+/** A router edit the registry overwrote or refused, with both versions. */
+export const syncConflicts = pgTable(
+	"sync_conflicts",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		site: text("site")
+			.notNull()
+			.references(() => sites.id),
+		deviceId: uuid("device_id").references(() => knownDevices.id, {
+			onDelete: "set null",
+		}),
+		kind: conflictKind("kind").notNull(),
+		routerValue: jsonb("router_value"),
+		registryValue: jsonb("registry_value"),
+		at: at("at").defaultNow().notNull(),
+		dismissedAt: at("dismissed_at"),
+	},
+	(table) => [index("sync_conflicts_site_idx").on(table.site, table.at)],
+);
+
+/** An unnamed device, its likely match and the evidence; never acted on automatically (merge.never-automatic). */
+export const mergeSuggestions = pgTable(
+	"merge_suggestions",
+	{
+		deviceId: uuid("device_id")
+			.notNull()
+			.references(() => knownDevices.id, { onDelete: "cascade" }),
+		targetId: uuid("target_id")
+			.notNull()
+			.references(() => knownDevices.id, { onDelete: "cascade" }),
+		evidence: text("evidence").array().notNull(),
+		at: at("at").defaultNow().notNull(),
+		dismissedAt: at("dismissed_at"),
+	},
+	(table) => [
+		primaryKey({ columns: [table.deviceId, table.targetId] }),
+		check(
+			"merge_suggestions_distinct",
+			sql`${table.deviceId} <> ${table.targetId}`,
+		),
+	],
+);
+
+/** Unsampled log-mode counts per site, MAC, destination and port (role.log-would-block). */
+export const wouldBlock = pgTable(
+	"would_block",
+	{
+		site: text("site")
+			.notNull()
+			.references(() => sites.id),
+		/** No foreign key: a count may arrive for a MAC the registry has not sighted yet. */
+		mac: macaddr("mac").notNull(),
+		dst: inet("dst").notNull(),
+		/** `<proto>/<port>`, e.g. `tcp/443`. */
+		port: text("port").notNull(),
+		count: bigint("count", { mode: "number" }).default(0).notNull(),
+		lastAt: at("last_at").defaultNow().notNull(),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.site, table.mac, table.dst, table.port],
+		}),
+	],
+);
+
+/** Names the registry never gives out, next to the live Technitium check (name.unique). */
+export const reservedNames = pgTable("reserved_names", {
+	name: text("name").primaryKey(),
+});
+
+export type SiteRow = typeof sites.$inferSelect;
+export type NewSite = typeof sites.$inferInsert;
+export type PersonRow = typeof people.$inferSelect;
+export type NewPerson = typeof people.$inferInsert;
+export type KnownDeviceRow = typeof knownDevices.$inferSelect;
+export type NewKnownDevice = typeof knownDevices.$inferInsert;
+export type DeviceMacRow = typeof deviceMacs.$inferSelect;
+export type NewDeviceMac = typeof deviceMacs.$inferInsert;
+export type SightingRow = typeof sightings.$inferSelect;
+export type NewSighting = typeof sightings.$inferInsert;
+export type SiteReservationRow = typeof siteReservations.$inferSelect;
+export type NewSiteReservation = typeof siteReservations.$inferInsert;
+export type SyncConflictRow = typeof syncConflicts.$inferSelect;
+export type NewSyncConflict = typeof syncConflicts.$inferInsert;
+export type MergeSuggestionRow = typeof mergeSuggestions.$inferSelect;
+export type NewMergeSuggestion = typeof mergeSuggestions.$inferInsert;
+export type WouldBlockRow = typeof wouldBlock.$inferSelect;
+export type NewWouldBlock = typeof wouldBlock.$inferInsert;
+export type ReservedNameRow = typeof reservedNames.$inferSelect;
+export type SiteManage = (typeof siteManage.enumValues)[number];
+export type SiteMode = (typeof siteMode.enumValues)[number];
+export type ReservationSource = (typeof reservationSource.enumValues)[number];
+export type ConflictKind = (typeof conflictKind.enumValues)[number];

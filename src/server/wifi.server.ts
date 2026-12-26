@@ -1,29 +1,32 @@
 /**
- * The London Wi-Fi domain: the router's lease table, device roles, device
- * names and the single sync_state row. Every role or name write bumps
- * `roles_version` (the version of the router's list) and sends a
- * NOTIFY on the app's realtime channel (`wifi_roles`) in its own
- * transaction, so the router's held poll wakes at COMMIT and a rolled-back
- * write wakes no one.
+ * The London router's format-1 and format-2 path, served from the Device
+ * registry's tables (registry.server.ts). It stays for the london-roles
+ * agent until London runs site-agent, and as the rollback path after.
+ *
+ * The list's version is London's `sites.version`; every registry write that
+ * bumps it publishes on the realtime channel in the same transaction, so the
+ * router's held poll wakes at COMMIT and a rolled-back write wakes no one.
+ * `sync_state` keeps the lease hash and the last poll time.
  */
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { ApiError } from "@viktorbarzin/runtime";
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or, sql } from "drizzle-orm";
 
-import { isDeviceName, isFixedAddress } from "#/lib/names";
-import { deviceKeys } from "#/lib/query-keys";
+import { isFixedAddress, isValidName } from "#/lib/names";
 import { mayAssignOwn, type Role, type Who } from "#/lib/roles";
 import {
-	deviceNames,
-	deviceRoles,
-	devices,
+	deviceMacs,
+	knownDevices,
+	sightings,
+	siteReservations,
+	sites,
 	syncState,
 } from "./db/schema.server";
 import type { Db, Tx } from "./db.server";
-import { wifiMetrics } from "./metrics.server";
-import { realtime } from "./realtime.server";
+import * as registry from "./registry.server";
 
+const LONDON = "london";
 const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/;
 const HOSTNAME = /^[!-~]{1,253}$/;
 
@@ -33,7 +36,7 @@ export function normalizeMac(raw: string): string | null {
 	return MAC.test(mac) ? mac : null;
 }
 
-/** The client address the London proxy (or Traefik) puts in X-Real-IP; null when absent or not an IP. */
+/** The client address the site proxy (or Traefik) puts in X-Real-IP; null when absent or not an IP. */
 export function clientIp(request: Request): string | null {
 	const value = request.headers.get("x-real-ip")?.trim() ?? "";
 	return isIP(value) ? value : null;
@@ -50,8 +53,7 @@ export interface Lease {
 }
 
 export type ParsedLeases =
-	| { ok: true; leases: Lease[] }
-	| { ok: false; line: number; reason: string };
+	{ ok: true; leases: Lease[] } | { ok: false; line: number; reason: string };
 
 /** Lines of `<mac> <ip> <hostname-or-*>`; empty lines are skipped. */
 export function parseLeases(text: string): ParsedLeases {
@@ -78,6 +80,7 @@ export function parseLeases(text: string): ParsedLeases {
 }
 
 export interface SyncState {
+	/** London's `sites.version`. */
 	rolesVersion: number;
 	leasesHash: string;
 	lastRouterPoll: Date | null;
@@ -86,30 +89,39 @@ export interface SyncState {
 export async function readSyncState(db: Db | Tx): Promise<SyncState> {
 	const [row] = await db
 		.select({
-			rolesVersion: syncState.rolesVersion,
+			rolesVersion: sites.version,
 			leasesHash: syncState.leasesHash,
 			lastRouterPoll: syncState.lastRouterPoll,
 		})
 		.from(syncState)
+		.innerJoin(sites, eq(sites.id, LONDON))
 		.where(eq(syncState.id, 1));
-	if (!row) throw new Error("sync_state has no row; run the migrations");
+	if (!row)
+		throw new Error(
+			"sync_state or the london site is missing; run the migrations",
+		);
 	return row;
 }
 
+/** A format-1/2 poll is a London sync (sync.site-status). */
 export async function markRouterPoll(db: Db | Tx): Promise<void> {
 	await db
 		.update(syncState)
 		.set({ lastRouterPoll: sql`now()` })
 		.where(eq(syncState.id, 1));
+	await db
+		.update(sites)
+		.set({ lastSyncAt: sql`now()` })
+		.where(eq(sites.id, LONDON));
 }
 
 export type StoreLeasesResult =
-	| { ok: true; count: number }
-	| { ok: false; line: number; reason: string };
+	{ ok: true; count: number } | { ok: false; line: number; reason: string };
 
 /**
- * Upsert the router's lease table and remember the SHA-256 of the exact body.
- * Devices missing from the table stay: they are offline, not gone.
+ * Record the router's lease table as London sightings and remember the
+ * SHA-256 of the exact body. Devices missing from the table stay: they are
+ * offline, not gone. Leases off the main LAN are not recorded.
  */
 export async function storeLeases(
 	db: Db | Tx,
@@ -125,30 +137,42 @@ export async function storeLeases(
 	if (!parsed.ok) return parsed;
 	// One row per MAC; a repeated MAC keeps its last line.
 	const unique = [...new Map(parsed.leases.map((l) => [l.mac, l])).values()];
+	const at = new Date();
 	await db.transaction(async (tx) => {
-		if (unique.length > 0)
-			await tx
-				.insert(devices)
-				.values(unique)
-				.onConflictDoUpdate({
-					target: devices.mac,
-					set: {
-						ip: sql`excluded.ip`,
-						hostname: sql`excluded.hostname`,
-						lastSeen: sql`now()`,
-					},
-				});
+		await registry.recordSightings(
+			tx,
+			LONDON,
+			unique.map((l) => ({ ...l, at })),
+		);
 		await tx
 			.update(syncState)
 			.set({ leasesHash: sha256Hex(raw) })
 			.where(eq(syncState.id, 1));
+		await tx
+			.update(sites)
+			.set({ lastSyncAt: sql`now()` })
+			.where(eq(sites.id, LONDON));
 	});
 	return { ok: true, count: unique.length };
 }
 
+/** The format-2 callers authorise first (admin, or the own-device rule). */
+function trustedActor(setBy: string, source: string | null): registry.Actor {
+	return { by: setBy, admin: true, personId: null, source };
+}
+
+async function deviceOfMac(tx: Db | Tx, mac: string): Promise<string> {
+	const [row] = await tx
+		.select({ deviceId: deviceMacs.deviceId })
+		.from(deviceMacs)
+		.where(eq(deviceMacs.mac, mac));
+	if (!row) throw new ApiError(404, "not_found", `no device has ${mac}`);
+	return row.deviceId;
+}
+
 export interface RoleChange {
 	mac: string;
-	/** null: make the device a guest (delete its row). */
+	/** null: make the device a guest. */
 	role: Role | null;
 	/** The acting person's OIDC `sub`. */
 	setBy: string;
@@ -156,68 +180,56 @@ export interface RoleChange {
 	source: string | null;
 }
 
-/** Bump the router list's version and notify the held polls and open pages, inside `tx`. */
-async function bumpVersion(tx: Tx, source: string | null): Promise<number> {
-	const [row] = await tx
-		.update(syncState)
-		.set({ rolesVersion: sql`${syncState.rolesVersion} + 1` })
-		.where(eq(syncState.id, 1))
-		.returning({ version: syncState.rolesVersion });
-	if (!row) throw new Error("sync_state has no row; run the migrations");
-	await realtime.publishInTx(tx, null, {
-		type: "invalidate",
-		keys: [deviceKeys.all],
-		source,
-	});
-	return row.version;
-}
-
-/** Set or clear a device's role. A change bumps the version and notifies in the same transaction. */
+/** Set or clear the role of the Known device that owns `mac`. A change bumps the version and notifies in the same transaction. */
 export async function setRole(
 	db: Db | Tx,
 	change: RoleChange,
 ): Promise<{ changed: boolean; version: number }> {
-	const result = await db.transaction(async (tx) => {
-		let changed: boolean;
-		if (change.role === null) {
-			const removed = await tx
-				.delete(deviceRoles)
-				.where(eq(deviceRoles.mac, change.mac))
-				.returning({ mac: deviceRoles.mac });
-			changed = removed.length > 0;
-		} else {
-			await tx
-				.insert(deviceRoles)
-				.values({ mac: change.mac, role: change.role, setBy: change.setBy })
-				.onConflictDoUpdate({
-					target: deviceRoles.mac,
-					set: { role: change.role, setBy: change.setBy, setAt: sql`now()` },
-				});
-			changed = true;
-		}
-		if (!changed)
-			return { changed, version: (await readSyncState(tx)).rolesVersion };
-		return { changed, version: await bumpVersion(tx, change.source) };
+	return db.transaction(async (tx) => {
+		const { changed } = await registry.setRole(
+			tx,
+			await deviceOfMac(tx, change.mac),
+			change.role,
+			trustedActor(change.setBy, change.source),
+		);
+		return { changed, version: (await readSyncState(tx)).rolesVersion };
 	});
-	if (result.changed) wifiMetrics().roleChanges.inc();
-	return result;
 }
 
-/** Every role, sorted by MAC (byte order, whatever the database collation). */
+const byMac = <T extends { mac: string }>(a: T, b: T) =>
+	a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0;
+
+/**
+ * A MAC the London router lists: seen at London, reserved at London, or
+ * never seen at any site (a role or name set before the device was seen,
+ * or migrated from London's tables without a main-LAN lease).
+ */
+const londonMac = or(
+	sql`exists (select 1 from ${sightings} where ${sightings.mac} = ${deviceMacs.mac} and ${sightings.site} = ${LONDON})`,
+	sql`exists (select 1 from ${siteReservations} where ${siteReservations.mac} = ${deviceMacs.mac} and ${siteReservations.site} = ${LONDON})`,
+	sql`not exists (select 1 from ${sightings} where ${sightings.mac} = ${deviceMacs.mac})`,
+);
+
+/** Every London MAC with a role, sorted by MAC (byte order, whatever the database collation). */
 export async function listRoles(
 	db: Db | Tx,
 ): Promise<{ mac: string; role: Role }[]> {
 	const rows = await db
-		.select({ mac: deviceRoles.mac, role: deviceRoles.role })
-		.from(deviceRoles);
-	return rows.sort((a, b) => (a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0));
+		.select({ mac: deviceMacs.mac, role: knownDevices.role })
+		.from(deviceMacs)
+		.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
+		.where(and(isNotNull(knownDevices.role), londonMac));
+	const roles: { mac: string; role: Role }[] = [];
+	for (const { mac, role } of rows)
+		if (role !== null) roles.push({ mac, role });
+	return roles.sort(byMac);
 }
 
 export interface NameChange {
 	mac: string;
-	/** null: remove the name (and the fixed address). */
+	/** null: remove the name (and the device's reservations). */
 	name: string | null;
-	/** null: the router gives any free address. */
+	/** null: no fixed London address. */
 	fixedIp: string | null;
 	/** The acting person's OIDC `sub`. */
 	setBy: string;
@@ -225,12 +237,10 @@ export interface NameChange {
 	source: string | null;
 }
 
-/** A lease older than this no longer holds its address (the router's leases last 12 h). */
-const LEASE_HELD_MS = 24 * 60 * 60 * 1000;
-
 /**
- * Set or remove a device's name and fixed address. A name or address that
- * another device has, or an address another device is leasing now, is a 409.
+ * Set or remove the name of the Known device that owns `mac`, and that MAC's
+ * London reservation. A name another device has, or an address another MAC
+ * holds or leased in the last 24 h, is a 409.
  */
 export async function setName(
 	db: Db | Tx,
@@ -239,7 +249,7 @@ export async function setName(
 	const { mac, name, fixedIp } = change;
 	if (name === null && fixedIp !== null)
 		throw new ApiError(422, "invalid", "a fixed address needs a name");
-	if (name !== null && !isDeviceName(name))
+	if (name !== null && !isValidName(name))
 		throw new ApiError(
 			422,
 			"invalid",
@@ -252,52 +262,26 @@ export async function setName(
 			"a fixed address is 192.168.8.2 to 192.168.8.254",
 		);
 	return db.transaction(async (tx) => {
-		const [current] = await tx
-			.select({ name: deviceNames.name, fixedIp: deviceNames.fixedIp })
-			.from(deviceNames)
-			.where(eq(deviceNames.mac, mac));
-		const unchanged = async () => ({
-			changed: false,
-			version: (await readSyncState(tx)).rolesVersion,
-		});
-		if (name === null) {
-			if (!current) return unchanged();
-			await tx.delete(deviceNames).where(eq(deviceNames.mac, mac));
-			return { changed: true, version: await bumpVersion(tx, change.source) };
-		}
-		if (current?.name === name && current.fixedIp === fixedIp)
-			return unchanged();
-		const [named] = await tx
-			.select({ mac: deviceNames.mac })
-			.from(deviceNames)
-			.where(and(eq(deviceNames.name, name), ne(deviceNames.mac, mac)));
-		if (named)
-			throw new ApiError(409, "conflict", `${name} is another device's name`);
-		if (fixedIp !== null) {
-			const [pinned] = await tx
-				.select({ mac: deviceNames.mac })
-				.from(deviceNames)
-				.where(and(eq(deviceNames.fixedIp, fixedIp), ne(deviceNames.mac, mac)));
-			const holder = await findDeviceByIp(tx, fixedIp);
-			const leased =
-				holder !== null &&
-				holder.mac !== mac &&
-				Date.parse(holder.lastSeen) > Date.now() - LEASE_HELD_MS;
-			if (pinned || leased)
-				throw new ApiError(
-					409,
-					"conflict",
-					`${fixedIp} belongs to another device`,
-				);
-		}
-		await tx
-			.insert(deviceNames)
-			.values({ mac, name, fixedIp, setBy: change.setBy })
-			.onConflictDoUpdate({
-				target: deviceNames.mac,
-				set: { name, fixedIp, setBy: change.setBy, setAt: sql`now()` },
-			});
-		return { changed: true, version: await bumpVersion(tx, change.source) };
+		const deviceId = await deviceOfMac(tx, mac);
+		const actor = trustedActor(change.setBy, change.source);
+		const [device] = await tx
+			.select({ name: knownDevices.name })
+			.from(knownDevices)
+			.where(eq(knownDevices.id, deviceId));
+		const [reserved] = await tx
+			.select({ ip: sql<string | null>`host(${siteReservations.ip})` })
+			.from(siteReservations)
+			.where(
+				and(eq(siteReservations.mac, mac), eq(siteReservations.site, LONDON)),
+			);
+		const currentIp = reserved?.ip ?? null;
+		const version = async () => (await readSyncState(tx)).rolesVersion;
+		if (device?.name === name && currentIp === fixedIp)
+			return { changed: false, version: await version() };
+		await registry.setName(tx, deviceId, name, actor);
+		if (name !== null && fixedIp !== currentIp)
+			await registry.setReservation(tx, mac, LONDON, fixedIp, actor);
+		return { changed: true, version: await version() };
 	});
 }
 
@@ -308,86 +292,98 @@ export interface RouterEntry {
 	fixedIp: string | null;
 }
 
-/** Every device with a role or a name, sorted by MAC (byte order). */
+/** Every London MAC whose device has a role or a name, with its London reservation; sorted by MAC (byte order). */
 export async function listRouterEntries(db: Db | Tx): Promise<RouterEntry[]> {
-	const entries = new Map<string, RouterEntry>();
-	const entry = (mac: string): RouterEntry => {
-		let e = entries.get(mac);
-		if (!e) {
-			e = { mac, role: null, name: null, fixedIp: null };
-			entries.set(mac, e);
-		}
-		return e;
-	};
-	for (const { mac, role } of await listRoles(db)) entry(mac).role = role;
-	const names = await db
+	const rows = await db
 		.select({
-			mac: deviceNames.mac,
-			name: deviceNames.name,
-			fixedIp: deviceNames.fixedIp,
+			mac: deviceMacs.mac,
+			role: knownDevices.role,
+			name: knownDevices.name,
+			fixedIp: sql<string | null>`host(${siteReservations.ip})`,
 		})
-		.from(deviceNames);
-	for (const { mac, name, fixedIp } of names)
-		Object.assign(entry(mac), { name, fixedIp });
-	return [...entries.values()].sort((a, b) =>
-		a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0,
-	);
+		.from(deviceMacs)
+		.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
+		.leftJoin(
+			siteReservations,
+			and(
+				eq(siteReservations.mac, deviceMacs.mac),
+				eq(siteReservations.site, LONDON),
+			),
+		)
+		.where(
+			and(
+				or(isNotNull(knownDevices.role), isNotNull(knownDevices.name)),
+				londonMac,
+			),
+		);
+	return rows.sort(byMac);
 }
 
-/** The wire shape: dates as ISO strings. */
+/** One MAC at its site, as the format-2 pages show it. Dates as ISO strings. */
 export interface DeviceView {
 	mac: string;
 	ip: string;
 	hostname: string | null;
 	role: Role | null;
 	name: string | null;
+	/** The MAC's reservation at that site. */
 	fixedIp: string | null;
 	lastSeen: string;
 }
 
-function deviceQuery(db: Db | Tx) {
-	return db
-		.select({
-			mac: devices.mac,
-			ip: devices.ip,
-			hostname: devices.hostname,
-			role: deviceRoles.role,
-			name: deviceNames.name,
-			fixedIp: deviceNames.fixedIp,
-			lastSeen: devices.lastSeen,
-		})
-		.from(devices)
-		.leftJoin(deviceRoles, eq(deviceRoles.mac, devices.mac))
-		.leftJoin(deviceNames, eq(deviceNames.mac, devices.mac));
-}
-
-function view(
-	row: Omit<DeviceView, "lastSeen"> & { lastSeen: Date },
-): DeviceView {
-	return { ...row, lastSeen: row.lastSeen.toISOString() };
-}
-
-/** The device that holds `ip` now: the most recently seen one with that address. */
+/** The device that holds `ip` now, at the site whose main LAN holds it. */
 export async function findDeviceByIp(
 	db: Db | Tx,
 	ip: string,
 ): Promise<DeviceView | null> {
-	const [row] = await deviceQuery(db)
-		.where(eq(devices.ip, ip))
-		.orderBy(desc(devices.lastSeen))
-		.limit(1);
-	return row ? view(row) : null;
+	const found = await registry.findDeviceByIp(db, ip);
+	if (!found) return null;
+	const at = <T extends { mac: string; site: string }>(list: T[]) =>
+		list.find((x) => x.mac === found.mac && x.site === found.site);
+	const seen = at(found.device.sightings);
+	if (!seen) return null;
+	return {
+		mac: found.mac,
+		ip: seen.ip,
+		hostname: seen.hostname,
+		role: found.device.role,
+		name: found.device.name,
+		fixedIp: at(found.device.reservations)?.ip ?? null,
+		lastSeen: seen.lastSeenAt,
+	};
 }
 
-/** Every device, most recently seen first. */
+/** Every MAC seen at London, most recently seen first. */
 export async function listDevices(db: Db | Tx): Promise<DeviceView[]> {
-	const rows = await deviceQuery(db).orderBy(desc(devices.lastSeen));
-	return rows.map(view);
+	const rows = await db
+		.select({
+			mac: sightings.mac,
+			ip: sql<string>`host(${sightings.ip})`,
+			hostname: sightings.hostname,
+			role: knownDevices.role,
+			name: knownDevices.name,
+			fixedIp: sql<string | null>`host(${siteReservations.ip})`,
+			lastSeen: sightings.lastSeenAt,
+		})
+		.from(sightings)
+		.innerJoin(deviceMacs, eq(deviceMacs.mac, sightings.mac))
+		.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
+		.leftJoin(
+			siteReservations,
+			and(
+				eq(siteReservations.mac, sightings.mac),
+				eq(siteReservations.site, LONDON),
+			),
+		)
+		.where(eq(sightings.site, LONDON))
+		.orderBy(desc(sightings.lastSeenAt));
+	return rows.map((r) => ({ ...r, lastSeen: r.lastSeen.toISOString() }));
 }
 
 /**
  * A signed-in person sets the role of the device they are on (found by its
- * address): their own role or guest, nothing else.
+ * address, at any site): their own role or guest, nothing else. They become
+ * its owner if it had none (edit.own-role-self-service).
  */
 export async function assignOwnDevice(
 	db: Db | Tx,
@@ -402,17 +398,12 @@ export async function assignOwnDevice(
 			"forbidden",
 			"you may give this device only your own role, or make it a guest",
 		);
-	const device = ip === null ? null : await findDeviceByIp(db, ip);
-	if (!device)
+	const found = ip === null ? null : await registry.findDeviceByIp(db, ip);
+	if (!found)
 		throw new ApiError(
 			404,
 			"not_found",
-			"this device is not on the London Wi-Fi",
+			"this device is not on a home network the registry knows",
 		);
-	await setRole(db, {
-		mac: device.mac,
-		role,
-		setBy: who.sub ?? who.username,
-		source,
-	});
+	await registry.setOwnRole(db, who, found.device.id, role, source);
 }

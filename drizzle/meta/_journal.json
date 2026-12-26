@@ -43,6 +43,20 @@
       "when": 1795384734656,
       "tag": "0005_media_role",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798288806635,
+      "tag": "0006_registry_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798288807851,
+      "tag": "0007_migrate_london",
+      "breakpoints": true
     }
   ]
 }

@@ -41,7 +41,7 @@ Viktor names his phone "viktor-iphone". From any site or the cluster, `viktor-ip
 **Acceptance Scenarios**:
 
 1. **Given** a named Known device seen first at London, **When** it is seen at Sofia for the first time, **Then** it gets a Site reservation at Sofia and keeps it for later visits.
-2. **Given** a named device last seen at Sofia, **When** someone resolves its name, **Then** the answer is its Sofia address, with no site suffix in the name.
+2. **Given** a named device last seen at Sofia, **When** someone resolves its name, **Then** the answer is its Sofia address, under its name with no site suffix added.
 3. **Given** an unnamed Known device, **When** it joins a site, **Then** it gets an ordinary dynamic lease and no Site reservation.
 4. **Given** a name that another Known device already has, **When** someone tries to give it to a second device, **Then** the registry refuses it.
 
@@ -184,7 +184,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 
 - **name.unique**: Each name MUST belong to at most one Known device, across all sites, and MUST NOT be a name already in use in `viktorbarzin.lan` or on the registry's reserved list.
 - **name.resolves-last-seen**: `<name>.viktorbarzin.lan` MUST resolve to the device's address at the site where it was last seen, within one hour of a new sighting.
-- **name.no-site-suffix**: The name of a Known device MUST NOT carry a site suffix.
+- **name.no-site-suffix**: The registry MUST NOT add a site suffix to a name. A name a person chose stays as given, including one that names a site, such as projector-london for a device that lives in London.
 - **name.sofia-forward-records**: Registry names at Sofia MUST resolve forward as well as in reverse.
 
 **Site reservations and sync**
@@ -194,6 +194,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - **reservation.outside-pool**: The registry MUST pick new reservation addresses outside the site's dynamic range and away from any address in use there.
 - **reservation.unnamed-dynamic**: An unnamed Known device MUST get no automatic Site reservation.
 - **reservation.pending-when-full**: When a site has no free address, the registry MUST show the reservation as pending and retry when an address frees up.
+- **site.observe-only**: A site the registry does not yet manage MUST be observed only. Its router reports sightings and runs presence, but the registry writes no reservations and no firewall rules there, and creates no automatic Site reservations for it. An admin turns a site from observed to managed.
 - **sync.every-site**: Each of the four site routers MUST receive the registry's reservations, names and roles. The registry MUST import reservations added or changed in each router's own UI.
 - **sync.cycle-bound**: A change on either side MUST reach the other side within one sync cycle while both are reachable.
 - **sync.registry-wins-ties**: When the registry and a router change the same reservation within one sync cycle, the registry's version MUST win, and the registry MUST show the overwritten router edit.
@@ -243,7 +244,7 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 **Rename and migration**
 
 - **app.renamed-devices**: The app MUST be reachable as `devices.viktorbarzin.me`. `wifi.viktorbarzin.me` MUST redirect there, and existing router agents MUST keep working throughout.
-- **migrate.london-data**: Every existing London device, name, fixed address and role MUST become a Known device with the same MAC, London Site reservation and role, with no change in what the London router enforces. A name ending in `-london` loses the suffix when the bare name is free.
+- **migrate.london-data**: Every existing London device, name, fixed address and role MUST become a Known device with the same MAC, London Site reservation and role, with no change in what the London router enforces. Every name moves unchanged.
 - **migrate.router-reservations**: The first sync at each site MUST import the router's existing reservations under `sync.every-site`, losing none.
 
 ### Key Entities
@@ -277,5 +278,6 @@ Anca signs in and sees the devices she owns. She can rename them and confirm mer
 - The Valchedrym and Mladost 3 routers have little memory and fragile storage. The agent on them does only what this spec needs, and their enforcement uses the firewall tools those routers already have.
 - Device roles rest on MACs, which anyone on a main LAN can copy, and at Sofia a device can route around the home router to the server firewall. Roles keep household devices in their lane; the server firewall and each service's own sign-in stay the security boundary.
 - On the tailnet, each user's existing access stays as the floor and a role adds to it.
+- Delivery is phased. Phase 1 manages London and observes Sofia; Valchedrym and Mladost 3 join in phase 2.
 - The Vermont complex network and the mx2 cloud host are not sites for this feature.
 - The household people list starts with the people who already own devices in London and Sofia, and an admin edits it.

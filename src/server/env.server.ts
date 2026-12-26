@@ -187,9 +187,45 @@ export function cloudAuthConfig(): CloudAuthConfig {
 	};
 }
 
-/** ROUTER_TOKEN: the London router's bearer token; null when unset (every router call is then 401). */
-export function routerToken(): string | null {
-	return secret("ROUTER_TOKEN");
+/** `secret(name)`, or null when its file cannot be read: a missing token turns off what it guards, never the app. */
+function optionalSecret(name: string): string | null {
+	try {
+		return secret(name);
+	} catch {
+		return null;
+	}
+}
+
+/** The sites whose routers have a token of their own, ROUTER_TOKEN_<SITE>. */
+const ROUTER_TOKEN_SITES = ["london", "sofia"] as const;
+
+/**
+ * Every router bearer token and the site it speaks for:
+ * ROUTER_TOKEN_LONDON and ROUTER_TOKEN_SOFIA (each also as `_FILE`), and
+ * the legacy ROUTER_TOKEN, which is London's. A token that is unset or
+ * unreadable turns off that site's router API (every call is then 401).
+ */
+export function routerTokens(): Map<string, string> {
+	const tokens = new Map<string, string>();
+	const legacy = optionalSecret("ROUTER_TOKEN");
+	if (legacy !== null) tokens.set(legacy, "london");
+	for (const site of ROUTER_TOKEN_SITES) {
+		const token = optionalSecret(`ROUTER_TOKEN_${site.toUpperCase()}`);
+		if (token !== null) tokens.set(token, site);
+	}
+	return tokens;
+}
+
+/** The systems that read the registry (contracts/consumers.md). */
+export type Consumer = "phpipam" | "clickhouse";
+
+/**
+ * REGISTRY_TOKEN_PHPIPAM or REGISTRY_TOKEN_CLICKHOUSE (each also as
+ * `_FILE`): the bearer token of that consumer's endpoint; null when unset or
+ * unreadable (the endpoint is then 401).
+ */
+export function registryToken(consumer: Consumer): string | null {
+	return optionalSecret(`REGISTRY_TOKEN_${consumer.toUpperCase()}`);
 }
 
 /** How long the router's role poll is held without a change. */

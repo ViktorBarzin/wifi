@@ -1,24 +1,41 @@
 /**
- * The wifi domain against a real Postgres (TEST_DATABASE_URL), migrated with
- * the app's own migrations: leases, roles, the router's long poll and the
- * own-device rule. The long poll waits on the app's realtime LISTEN
- * connection, so this file points DATABASE_URL at its test database.
+ * The format-2 London path against a real Postgres (TEST_DATABASE_URL),
+ * migrated with the app's own migrations: leases, roles, the router's long
+ * poll and the own-device rule, all on the Device registry's tables. The long
+ * poll waits on the app's realtime LISTEN connection, so this file points
+ * DATABASE_URL at its test database.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
-import { migratedTestDatabase } from "@viktorbarzin/pg/testing";
+import {
+	copyFile,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { runMigrations } from "@viktorbarzin/pg";
+import {
+	createTestDatabase,
+	migratedTestDatabase,
+} from "@viktorbarzin/pg/testing";
+import { SQL } from "bun";
 import { drizzle } from "drizzle-orm/bun-sql";
 
 import { app } from "#/app.config";
 import * as schema from "./db/schema.server";
 import { pool } from "./db.server";
 import { realtime } from "./realtime.server";
+import { recordSighting } from "./registry.server";
 import { pollRoles } from "./router.server";
 import {
 	assignOwnDevice,
 	clientIp,
 	findDeviceByIp,
 	listDevices,
+	listRouterEntries,
 	parseLeases,
 	readSyncState,
 	setName,
@@ -108,15 +125,22 @@ describe("parseLeases", () => {
 });
 
 describe.skipIf(!adminUrl)("wifi with a database", () => {
-	test("storeLeases upserts devices, keeps absent ones and stores the body's hash", async () => {
+	test("device.sightings: storeLeases records London sightings, keeps absent ones and stores the body's hash", async () => {
 		const first =
 			"aa:00:00:00:00:01 192.168.8.21 phone\naa:00:00:00:00:02 192.168.8.22 *\n";
 		expect(await storeLeases(db(), bytes(first))).toEqual({
 			ok: true,
 			count: 2,
 		});
-		const before =
-			await database.client`select mac, first_seen, last_seen from devices where mac = 'aa:00:00:00:00:01'`;
+		const sightingsOf = () => database.client`
+			select s.mac::text as mac, host(s.ip) as ip, s.hostname, s.last_seen_at,
+				k.created_at, k.last_site
+			from sightings s
+			join device_macs m on m.mac = s.mac
+			join known_devices k on k.id = m.device_id
+			where s.site = 'london' and s.mac::text like 'aa:00:00:00:00:0%'
+			order by s.mac`;
+		const before = await sightingsOf();
 		await Bun.sleep(20);
 		const second = "aa:00:00:00:00:01 192.168.8.31 phone-renamed\n";
 		expect(await storeLeases(db(), bytes(second))).toEqual({
@@ -124,26 +148,67 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 			count: 1,
 		});
 
-		const rows = await database.client`
-			select mac, ip, hostname, first_seen, last_seen from devices
-			where mac like 'aa:00:00:00:00:0%' order by mac`;
+		const rows = await sightingsOf();
 		expect(
-			rows.map((r: { mac: string; ip: string; hostname: string | null }) => [
-				r.mac,
-				r.ip,
-				r.hostname,
-			]),
+			rows.map(
+				(r: {
+					mac: string;
+					ip: string;
+					hostname: string | null;
+					last_site: string;
+				}) => [r.mac, r.ip, r.hostname, r.last_site],
+			),
 		).toEqual([
-			["aa:00:00:00:00:01", "192.168.8.31", "phone-renamed"],
-			["aa:00:00:00:00:02", "192.168.8.22", null],
+			["aa:00:00:00:00:01", "192.168.8.31", "phone-renamed", "london"],
+			["aa:00:00:00:00:02", "192.168.8.22", null, "london"],
 		]);
-		expect(rows[0].first_seen).toEqual(before[0].first_seen);
-		expect(rows[0].last_seen.getTime()).toBeGreaterThan(
-			before[0].last_seen.getTime(),
+		expect(rows[0].created_at).toEqual(before[0].created_at);
+		expect(rows[0].last_seen_at.getTime()).toBeGreaterThan(
+			before[0].last_seen_at.getTime(),
 		);
 		expect((await readSyncState(db())).leasesHash).toBe(
 			sha256Hex(bytes(second)),
 		);
+	});
+
+	test("device.no-guest-network, sync.site-status: a guest-network lease is not recorded; a lease report marks London synced", async () => {
+		await database.client`update sites set last_sync_at = null where id = 'london'`;
+		expect(
+			await storeLeases(db(), bytes("aa:00:00:00:00:0f 192.168.9.15 guest\n")),
+		).toEqual({ ok: true, count: 1 });
+		expect(
+			await database.client`select 1 from device_macs where mac = 'aa:00:00:00:00:0f'`,
+		).toEqual([]);
+		const [london] =
+			await database.client`select last_sync_at from sites where id = 'london'`;
+		expect(london.last_sync_at).toBeInstanceOf(Date);
+	});
+
+	test("migrate.london-data: a role device first seen elsewhere reaches London's format-2 list with a new version when it arrives", async () => {
+		const mac = "aa:00:00:00:00:1e";
+		const entry = async () =>
+			(await listRouterEntries(db())).find((e) => e.mac === mac);
+		await recordSighting(db(), "sofia", {
+			mac,
+			ip: "192.168.1.230",
+			hostname: null,
+			at: new Date(),
+		});
+		await setRole(db(), { mac, role: "iot", setBy: "s", source: null });
+		expect(await entry()).toBeUndefined();
+		const before = (await readSyncState(db())).rolesVersion;
+		await storeLeases(db(), bytes(`${mac} 192.168.8.230 *\n`));
+		expect(await entry()).toEqual({
+			mac,
+			role: "iot",
+			name: null,
+			fixedIp: null,
+		});
+		expect((await readSyncState(db())).rolesVersion).toBeGreaterThan(before);
+		const after = (await readSyncState(db())).rolesVersion;
+		await storeLeases(db(), bytes(`${mac} 192.168.8.230 *\n`));
+		expect((await readSyncState(db())).rolesVersion).toBe(after);
+		await setRole(db(), { mac, role: null, setBy: "s", source: null });
 	});
 
 	test("a malformed body changes nothing", async () => {
@@ -155,7 +220,7 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 		expect(result).toEqual({ ok: false, line: 2, reason: expect.any(String) });
 		expect((await readSyncState(db())).leasesHash).toBe(hash);
 		expect(
-			await database.client`select 1 from devices where mac = 'aa:00:00:00:00:09'`,
+			await database.client`select 1 from device_macs where mac = 'aa:00:00:00:00:09'`,
 		).toEqual([]);
 	});
 
@@ -175,9 +240,10 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 			source: null,
 		});
 		expect(update.version).toBe(start + 2);
-		const rows =
-			await database.client`select role, set_by from device_roles where mac = 'aa:00:00:00:00:01'`;
-		expect(rows).toEqual([{ role: "iot", set_by: "sub-2" }]);
+		const rows = await database.client`
+			select k.role::text as role, k.updated_by from known_devices k
+			join device_macs m on m.device_id = k.id where m.mac = 'aa:00:00:00:00:01'`;
+		expect(rows).toEqual([{ role: "iot", updated_by: "sub-2" }]);
 		const cleared = await setRole(db(), {
 			mac: "aa:00:00:00:00:01",
 			role: null,
@@ -322,6 +388,13 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 		await expect(
 			assignOwnDevice(db(), member, null, "storage", null),
 		).rejects.toMatchObject({ status: 404 });
+		// edit.own-role-self-service: setting their role made them its owner.
+		expect(
+			await database.client`
+				select p.name from known_devices k
+				join device_macs m on m.device_id = k.id
+				join people p on p.id = k.owner_id where m.mac = 'aa:00:00:00:00:05'`,
+		).toEqual([{ name: "anca" }]);
 		const stranger = { sub: "x", username: "x", member: false, admin: false };
 		await expect(
 			assignOwnDevice(db(), stranger, "192.168.8.60", null, null),
@@ -370,7 +443,12 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 		});
 		expect(removed.version).toBe(start + 3);
 		expect(
-			await database.client`select 1 from device_names where mac = 'bb:00:00:00:00:01'`,
+			await database.client`
+				select k.name from known_devices k
+				join device_macs m on m.device_id = k.id where m.mac = 'bb:00:00:00:00:01'`,
+		).toEqual([{ name: null }]);
+		expect(
+			await database.client`select 1 from site_reservations where mac = 'bb:00:00:00:00:01'`,
 		).toEqual([]);
 	});
 
@@ -444,5 +522,114 @@ describe.skipIf(!adminUrl)("wifi with a database", () => {
 		});
 		expect(v1).toContain("bb:00:00:00:00:02 iot\n");
 		expect(v1).not.toContain("plug-b");
+	});
+});
+
+const drizzleDir = resolve(import.meta.dir, "../../drizzle");
+
+/** A copy of drizzle/ whose journal stops at `lastTag`, so the migrator applies only that far. */
+async function migrationsUpTo(lastTag: string): Promise<string> {
+	const dir = await mkdtemp(join(tmpdir(), "wifi-format2-"));
+	await mkdir(join(dir, "meta"));
+	const journal: { entries: { tag: string }[] } = JSON.parse(
+		await readFile(join(drizzleDir, "meta/_journal.json"), "utf8"),
+	);
+	const stop = journal.entries.findIndex((e) => e.tag === lastTag);
+	if (stop < 0) throw new Error(`${lastTag} is not in the journal`);
+	const entries = journal.entries.slice(0, stop + 1);
+	for (const e of entries)
+		await copyFile(join(drizzleDir, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
+	await writeFile(
+		join(dir, "meta/_journal.json"),
+		JSON.stringify({ ...journal, entries }),
+	);
+	return dir;
+}
+
+async function migrate(url: string, folder: string): Promise<void> {
+	const client = new SQL({ url, max: 1 });
+	try {
+		await runMigrations(client, {
+			migrationsFolder: folder,
+			lockKey: app.migrationLockKey,
+		});
+	} finally {
+		await client.close();
+	}
+}
+
+describe.skipIf(!adminUrl)("format 2 after the registry migration", () => {
+	test("migrate.london-data: the format-2 list from the migrated tables is the London list it was, names unchanged", async () => {
+		if (!adminUrl) return;
+		const london = await createTestDatabase({
+			adminUrl,
+			prefix: "wifi_format2",
+		});
+		const client = new SQL({ url: london.url, max: 1 });
+		try {
+			const upTo0005 = await migrationsUpTo("0005_media_role");
+			try {
+				await migrate(london.url, upTo0005);
+			} finally {
+				await rm(upTo0005, { recursive: true, force: true });
+			}
+			await client`insert into devices (mac, ip, hostname) values
+				('0e:00:00:00:00:01', '192.168.8.10', 'iPhone'),
+				('0e:00:00:00:00:02', '192.168.8.11', null),
+				('0e:00:00:00:00:03', '192.168.8.12', 'plug'),
+				('0e:00:00:00:00:04', '192.168.8.13', null),
+				('0e:00:00:00:00:05', '192.168.9.50', 'guest-phone'),
+				('0e:00:00:00:00:06', '192.168.9.51', 'guest-named'),
+				('0a:00:00:00:00:07', '192.168.8.14', 'esp32')`;
+			await client`insert into device_names (mac, name, fixed_ip, set_by) values
+				('0e:00:00:00:00:01', 'iphone-london', '192.168.8.20', 's'),
+				('0e:00:00:00:00:02', 'plug-london', null, 's'),
+				('0e:00:00:00:00:03', 'plug', '192.168.8.30', 's'),
+				('0e:00:00:00:00:06', 'guest-named', null, 's'),
+				('f0:00:00:00:00:09', 'never-leased-london', '192.168.8.40', 's')`;
+			await client`insert into device_roles (mac, role, set_by) values
+				('0e:00:00:00:00:01', 'admin', 's'),
+				('0e:00:00:00:00:03', 'media', 's'),
+				('0e:00:00:00:00:04', 'iot', 's'),
+				('0a:00:00:00:00:08', 'storage', 's')`;
+			// The format-2 list as the London tables served it (listRouterEntries before the registry).
+			const old: {
+				mac: string;
+				role: string | null;
+				name: string | null;
+				fixed_ip: string | null;
+			}[] = await client`
+				select coalesce(r.mac, n.mac) as mac, r.role::text as role, n.name, n.fixed_ip
+				from device_roles r full join device_names n on n.mac = r.mac`;
+			const line = (e: {
+				mac: string;
+				role: string | null;
+				name: string | null;
+				ip: string | null;
+			}) => `${e.mac} ${e.role ?? "guest"} ${e.name ?? "-"} ${e.ip ?? "-"}`;
+			const before = old
+				.map((e) => ({ ...e, ip: e.fixed_ip }))
+				.sort((a, b) => (a.mac < b.mac ? -1 : a.mac > b.mac ? 1 : 0))
+				.map(line);
+
+			await migrate(london.url, drizzleDir);
+			const after = (await listRouterEntries(drizzle({ client, schema }))).map(
+				(e) => line({ ...e, ip: e.fixedIp }),
+			);
+
+			expect(after).toEqual(before);
+			expect(after).toEqual([
+				"0a:00:00:00:00:08 storage - -",
+				"0e:00:00:00:00:01 admin iphone-london 192.168.8.20",
+				"0e:00:00:00:00:02 guest plug-london -",
+				"0e:00:00:00:00:03 media plug 192.168.8.30",
+				"0e:00:00:00:00:04 iot - -",
+				"0e:00:00:00:00:06 guest guest-named -",
+				"f0:00:00:00:00:09 guest never-leased-london 192.168.8.40",
+			]);
+		} finally {
+			await client.close();
+			await london.drop();
+		}
 	});
 });

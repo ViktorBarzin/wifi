@@ -4,10 +4,12 @@ import {
 	HeadContent,
 	Outlet,
 	Scripts,
+	useRouterState,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { app } from "#/app.config";
+import { AdminNav } from "#/components/admin-nav";
 import { Telemetry } from "#/components/telemetry";
 import { getTelemetrySettings } from "#/server/telemetry.functions";
 import appCss from "../styles.css?url";
@@ -36,9 +38,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function Root() {
+	const onAdmin = useRouterState({
+		select: (state) => state.location.pathname.startsWith("/admin"),
+	});
 	return (
 		<>
 			<Telemetry settings={Route.useLoaderData()} />
+			{onAdmin ? <AdminNav /> : null}
 			<Outlet />
 		</>
 	);

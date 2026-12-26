@@ -7,14 +7,15 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 ### `sites`
 | Column | Type | Rules |
 |---|---|---|
-| `id` | text PK | `sofia`, `london`, `valchedrym`, `mladost3` |
+| `id` | text PK | `sofia`, `london`, `valchedrym`, `mladost3`; phase 1 seeds only `london` and `sofia`, the other two rows come in phase 2 |
 | `lan_cidr` | cidr | the main LAN; sightings and reservations outside it are ignored |
+| `manage` | enum `observe`/`manage` | phase 1: London `manage`, Sofia `observe`; no reservations or role rules go to an observed site (`site.observe-only`) |
 | `mode` | enum `log`/`enforce` | new site starts `log` (`role.site-mode`) |
-| `version` | bigint | bumped with NOTIFY in the same transaction as any change that site's router must apply |
+| `version` | bigint, default 0 | bumped with NOTIFY in the same transaction as any change that site's router must apply |
 | `last_sync_at` | timestamptz | `sync.site-status`; stale after 10 min |
-| `last_router_set` | jsonb | the router's reservation set at last sync (R3) |
-| `pool_start`, `pool_end` | inet | the dynamic range the agent reports (`reservation.outside-pool`) |
-| `ha_site` | bool | Sofia and London: the site runs presence (R6) |
+| `last_router_set` | jsonb null | the router's reservation set at last sync (R3) |
+| `pool_start`, `pool_end` | inet null | the dynamic range the agent reports (`reservation.outside-pool`) |
+| `ha_site` | bool, default false | Sofia and London: the site runs presence (R6) |
 
 ### `people`
 | Column | Type | Rules |
@@ -29,7 +30,7 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 |---|---|---|
 | `id` | uuid PK | |
 | `name` | text unique null | lower-case DNS label (`name.unique`) |
-| `owner_id` | uuid null → `people` | |
+| `owner_id` | uuid null → `people` on delete set null | |
 | `role` | enum null | `role.fixed-list`; null = guest |
 | `tailnet_node_id` | bigint unique null | Headscale node id (`device.tailnet-link`); flagged when the node disappears |
 | `last_site` | text null → `sites`, `last_seen_at` timestamptz | derived on each sighting (`device.last-seen-site`) |
@@ -49,7 +50,7 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 |---|---|---|
 | `mac` | macaddr → `device_macs` on delete cascade | |
 | `site` | text → `sites` | |
-| `ip`, `hostname`, `last_seen_at` | | PK (`mac`, `site`) (`device.sightings`) |
+| `ip` inet, `hostname` text null, `last_seen_at` | | PK (`mac`, `site`) (`device.sightings`) |
 
 ### `site_reservations`
 | Column | Type | Rules |
@@ -60,16 +61,16 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 | `source` | enum `registry`/`router` | where it was last edited |
 
 ### `sync_conflicts`
-`id`, `site`, `device_id` null, `kind` (`overwritten`/`refused`/`mass_delete`/`dhcp_test_failed`), `router_value` jsonb, `registry_value` jsonb, `at`, `dismissed_at`. Serves `sync.registry-wins-ties` and `sync.reject-clash`.
+`id` uuid, `site`, `device_id` null (on delete set null), `kind` (`overwritten`/`refused`/`mass_delete`/`dhcp_test_failed`), `router_value` jsonb, `registry_value` jsonb, `at`, `dismissed_at`. Serves `sync.registry-wins-ties` and `sync.reject-clash`.
 
 ### `merge_suggestions`
-`device_id` (unnamed), `target_id` (both → `known_devices` on delete cascade), `evidence` text[], `at`, `dismissed_at`. PK (`device_id`, `target_id`). Never acted on automatically (`merge.never-automatic`).
+`device_id` (unnamed), `target_id` (both → `known_devices` on delete cascade), `evidence` text[], `at`, `dismissed_at`. PK (`device_id`, `target_id`); `device_id` ≠ `target_id`. Never acted on automatically (`merge.never-automatic`).
 
 ### `would_block`
-`site`, `mac`, `dst`, `port`, `count`, `last_at`. PK (`site`, `mac`, `dst`, `port`). Fed by the agent's unsampled counters in log mode (`role.log-would-block`).
+`site`, `mac`, `dst` inet, `port`, `count`, `last_at`. PK (`site`, `mac`, `dst`, `port`). `port` is text holding `<proto>/<port>`, for example `tcp/443`. `mac` has no foreign key, so a count for a MAC not yet sighted is kept. Fed by the agent's unsampled counters in log mode (`role.log-would-block`).
 
 ### `reserved_names`
-`name` PK. Names the registry never gives out (`wpad`, `localhost`, infra hosts), next to the live Technitium check (`name.unique`).
+`name` PK. Names the registry never gives out (`wpad`, `localhost`, `isatap`, `router`, `gateway` and the infra host names phpipam-import publishes), next to the live Technitium check (`name.unique`). Migration 0007 seeds the list; an admin edits it.
 
 ## State changes
 
@@ -81,4 +82,4 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 
 ## Migration from London tables
 
-Each `devices` row becomes one `known_devices` row with a `device_macs` row and a London `sightings` row. Its `device_names.name` becomes the device name, without a trailing `-london` when the bare name is free (8 of 16 today). `fixed_ip` becomes its London `site_reservations` row (`source=registry`), and `device_roles.role` becomes its role. Owners are set by Viktor after migration; until then every device is unowned and only an admin or the self-service own-role path changes roles. London's `mode` is `enforce`; the other sites start in `log` (`migrate.london-data`).
+Migration 0007 seeds the `london` site (192.168.8.0/24, `manage`, `enforce`, `ha_site`) and the `sofia` site (192.168.1.0/24, `observe`, `log`, `ha_site`), with London's `version` one past `sync_state.roles_version` so the format-2 agent refetches once. Each `devices` row on 192.168.8.0/24, and each MAC with a `device_roles` or `device_names` row, becomes one `known_devices` row with a `device_macs` row and, when it was leased on the main LAN, a London `sightings` row; a lease on the guest network with no role or name is not migrated (`device.no-guest-network`). Its `device_names.name` becomes the device name unchanged, including the 8 names that end in `-london`: those devices live only in London, and the registry never adds or removes a site suffix (`name.no-site-suffix`). Every consumer of `<name>-london.viktorbarzin.lan` keeps working, because phpipam-import publishes the registry name as it is. `fixed_ip` becomes its London `site_reservations` row (`source=registry`), and `device_roles.role` becomes its role. Owners are set by Viktor after migration; until then every device is unowned and only an admin or the self-service own-role path changes roles. London's `mode` is `enforce`; Sofia starts in `log` (`migrate.london-data`).

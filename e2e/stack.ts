@@ -88,15 +88,101 @@ const control = Bun.serve({
 			return Response.json({ ok: true });
 		}
 		if (pathname === "/device") {
-			// A device the router reported, as a lease PUT would store it.
-			await database.client`
-				insert into devices (mac, ip, hostname) values (${String(body.mac)}, ${String(body.ip)}, ${String(body.hostname)})
-				on conflict (mac) do update set ip = excluded.ip, hostname = excluded.hostname, last_seen = now()`;
-			return Response.json({ ok: true });
+			// A MAC a site router reported, as a lease report records it: a
+			// sighting at the site whose main LAN holds the address, and a new
+			// unnamed Known device for a MAC nobody owns.
+			const mac = String(body.mac);
+			const ip = String(body.ip);
+			const hostname =
+				body.hostname === undefined ? null : String(body.hostname);
+			const [site] = (await database.client`
+				select id from sites where lan_cidr >>= ${ip}::inet
+				order by masklen(lan_cidr) desc limit 1`) as { id: string }[];
+			if (!site)
+				return new Response(`${ip} is on no main LAN`, { status: 422 });
+			await database.client.begin(async (tx) => {
+				const [owned] = (await tx`
+					select device_id from device_macs where mac = ${mac}::macaddr`) as {
+					device_id: string;
+				}[];
+				let deviceId = owned?.device_id;
+				if (!deviceId) {
+					const [created] = (await tx`
+						insert into known_devices default values returning id`) as {
+						id: string;
+					}[];
+					if (!created)
+						throw new Error("known_devices insert returned nothing");
+					deviceId = created.id;
+					await tx`insert into device_macs (mac, device_id) values (${mac}::macaddr, ${deviceId})`;
+				}
+				await tx`
+					insert into sightings (mac, site, ip, hostname, last_seen_at)
+					values (${mac}::macaddr, ${site.id}, ${ip}::inet, ${hostname}, now())
+					on conflict (mac, site) do update
+					set ip = excluded.ip, hostname = excluded.hostname, last_seen_at = now()`;
+				await tx`
+					update known_devices set last_site = ${site.id}, last_seen_at = now()
+					where id = ${deviceId}`;
+			});
+			return Response.json({ ok: true, site: site.id });
 		}
 		if (pathname === "/silent-role") {
 			// A role written without NOTIFY: only a resync can show it.
-			await database.client`insert into device_roles (mac, role, set_by) values (${String(body.mac)}, ${String(body.role)}, 'e2e')`;
+			await database.client`
+				update known_devices set role = ${body.role === null ? null : String(body.role)}::device_role
+				where id = (select device_id from device_macs where mac = ${String(body.mac)}::macaddr)`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/suggest") {
+			// A merge suggestion, as the suggestion pass writes it.
+			await database.client`
+				insert into merge_suggestions (device_id, target_id, evidence)
+				values (
+					(select device_id from device_macs where mac = ${String(body.mac)}::macaddr),
+					(select device_id from device_macs where mac = ${String(body.target)}::macaddr),
+					array[${String(body.evidence)}]::text[])
+				on conflict do nothing`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/site-sync") {
+			// A site's last sync, minutes ago; null: never synced.
+			const ago = body.minutesAgo;
+			await database.client`
+				update sites set last_sync_at = ${
+					typeof ago === "number"
+						? new Date(Date.now() - ago * 60_000).toISOString()
+						: null
+				}::timestamptz
+				where id = ${String(body.site)}`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/conflict") {
+			// A router edit the registry overwrote.
+			await database.client`
+				insert into sync_conflicts (site, device_id, kind, router_value, registry_value)
+				values (
+					${String(body.site)},
+					(select device_id from device_macs where mac = ${String(body.mac)}::macaddr),
+					${String(body.kind)}::conflict_kind,
+					${JSON.stringify(body.router ?? null)}::jsonb,
+					${JSON.stringify(body.registry ?? null)}::jsonb)`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/would-block") {
+			// An unsampled log-mode count from a router report.
+			await database.client`
+				insert into would_block (site, mac, dst, port, count)
+				values (${String(body.site)}, ${String(body.mac)}::macaddr, ${String(body.dst)}::inet,
+					${String(body.port)}, ${Number(body.count)})`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/reservation") {
+			// A Site reservation; ip null: pending.
+			await database.client`
+				insert into site_reservations (mac, site, ip, source)
+				values (${String(body.mac)}::macaddr, ${String(body.site)},
+					${body.ip === null ? null : String(body.ip)}::inet, 'registry')`;
 			return Response.json({ ok: true });
 		}
 		if (pathname === "/kill-listen") {

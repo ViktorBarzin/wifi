@@ -68,3 +68,18 @@ export async function signedInPage(
 	await page.goto(`/api/auth/start?return=${encodeURIComponent(path)}`);
 	return page;
 }
+
+/** A merge suggestion that `mac`'s device is `target`'s, as the suggestion pass writes it. */
+export async function suggestMerge(
+	mac: string,
+	target: string,
+	evidence: string,
+): Promise<void> {
+	await call("/suggest", { mac, target, evidence });
+}
+
+/** Claim, from a page on the device, the device that page is on. */
+export async function claimFrom(page: Page): Promise<void> {
+	await page.getByRole("button", { name: "Claim this device as mine" }).click();
+	await page.getByText("This device is yours.").waitFor();
+}

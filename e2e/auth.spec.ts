@@ -37,7 +37,7 @@ test("a signed-out visitor sees this device and a sign-in link", async ({
 	expect(errors).toEqual([]);
 });
 
-test("a member gives the device they are on their role, then makes it a guest", async ({
+test("edit.own-role-self-service: at a London address a member gives the device they are on their role, becomes its owner, then makes it a guest", async ({
 	browser,
 }) => {
 	await addDevice("aa:00:00:00:10:02", "192.168.8.102", "anca-macbook");
@@ -50,23 +50,28 @@ test("a member gives the device they are on their role, then makes it a guest", 
 	);
 	const errors = collectErrors(page);
 	await expect(page.getByTestId("username")).toHaveText("member@example.com");
+	await expect(page.getByTestId("device-site")).toHaveText("london");
 	await expect(page.getByTestId("device-role")).toHaveText("guest");
+	await expect(page.getByTestId("device-owner")).toHaveText("nobody");
 	await page
 		.getByRole("button", { name: "Give this device my role (storage)" })
 		.click();
 	await expect(page.getByTestId("device-role")).toHaveText("storage");
+	await expect(page.getByTestId("device-owner")).toHaveText(
+		"member@example.com",
+	);
 	await page.getByRole("button", { name: "Make this device a guest" }).click();
 	await expect(page.getByTestId("device-role")).toHaveText("guest");
 	expect(errors).toEqual([]);
 });
 
-test("off the London Wi-Fi the page says so and offers no buttons", async ({
+test("off every site's home Wi-Fi the page says so and offers no buttons", async ({
 	browser,
 }) => {
 	await addUser("away@example.com", [app.usersGroup]);
 	const page = await signedInPage(browser, "away@example.com", "/", "10.9.9.9");
 	await expect(page.getByTestId("device-unknown")).toContainText(
-		"not on the London Wi-Fi",
+		"not on the home Wi-Fi of any site",
 	);
 	await expect(page.getByRole("button")).toHaveCount(0);
 });
@@ -131,7 +136,14 @@ test("the admin pages refuse a member who is not an admin", async ({
 	browser,
 }) => {
 	await addUser("plain@example.com", [app.usersGroup]);
-	for (const path of ["/admin/requests", "/admin"]) {
+	for (const path of [
+		"/admin/requests",
+		"/admin",
+		"/admin/people",
+		"/admin/merges",
+		"/admin/conflicts",
+		"/admin/sites",
+	]) {
 		const page = await signedInPage(browser, "plain@example.com", path);
 		await expect(page.getByRole("alert")).toContainText("admins only");
 		await expect(page.getByTestId("device-row")).toHaveCount(0);
@@ -161,7 +173,7 @@ test("an admin sets any device's role from the device table", async ({
 	expect(errors).toEqual([]);
 });
 
-test("an admin names a device, fixes its address, and sees a clash refused", async ({
+test("an admin names a device, fixes its London address, and sees a clash refused", async ({
 	browser,
 }) => {
 	await addDevice("aa:00:00:00:10:07", "192.168.8.107", "Watch");
@@ -171,22 +183,27 @@ test("an admin names a device, fixes its address, and sees a clash refused", asy
 	const errors = collectErrors(page);
 	const row = page.locator('[data-mac="aa:00:00:00:10:07"]');
 	await page.getByLabel("Name of aa:00:00:00:10:07").fill("watch-viktor");
+	await row.getByRole("button", { name: "Rename" }).click();
+	await expect(row.getByTestId("device-title")).toHaveText("watch-viktor");
+	await expect(row).toContainText('"Watch"');
 	await page
-		.getByLabel("Fixed address of aa:00:00:00:10:07")
+		.getByLabel("Address of aa:00:00:00:10:07 at london")
 		.fill("192.168.8.107");
 	await row.getByRole("button", { name: "Save" }).click();
-	await expect(row).toContainText("calls itself Watch");
+	await expect(row.getByTestId("reservations")).toContainText(
+		"london 192.168.8.107",
+	);
 	await page.reload();
 	await expect(page.getByLabel("Name of aa:00:00:00:10:07")).toHaveValue(
 		"watch-viktor",
 	);
 	await expect(
-		page.getByLabel("Fixed address of aa:00:00:00:10:07"),
+		page.getByLabel("Address of aa:00:00:00:10:07 at london"),
 	).toHaveValue("192.168.8.107");
 
 	const other = page.locator('[data-mac="aa:00:00:00:10:08"]');
 	await page.getByLabel("Name of aa:00:00:00:10:08").fill("watch-viktor");
-	await other.getByRole("button", { name: "Save" }).click();
+	await other.getByRole("button", { name: "Rename" }).click();
 	await expect(other.getByRole("alert")).toContainText("another device's name");
 	expect(errors.filter((e) => !e.includes("409"))).toEqual([]);
 });

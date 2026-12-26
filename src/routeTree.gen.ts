@@ -13,13 +13,21 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as PendingRouteImport } from './routes/pending'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminConflictsRouteImport } from './routes/admin/conflicts'
+import { Route as AdminMergesRouteImport } from './routes/admin/merges'
+import { Route as AdminPeopleRouteImport } from './routes/admin/people'
 import { Route as AdminRequestsRouteImport } from './routes/admin/requests'
+import { Route as AdminSitesRouteImport } from './routes/admin/sites'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAuthFinishRouteImport } from './routes/api/auth/finish'
 import { Route as ApiAuthStartRouteImport } from './routes/api/auth/start'
+import { Route as ApiRegistryMacsDottsvRouteImport } from './routes/api/registry/macs[.]tsv'
+import { Route as ApiRegistryNamesRouteImport } from './routes/api/registry/names'
 import { Route as ApiRouterLeasesRouteImport } from './routes/api/router/leases'
+import { Route as ApiRouterReportRouteImport } from './routes/api/router/report'
 import { Route as ApiRouterRolesRouteImport } from './routes/api/router/roles'
+import { Route as ApiRouterStateRouteImport } from './routes/api/router/state'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,9 +49,29 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/admin/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminConflictsRoute = AdminConflictsRouteImport.update({
+  id: '/admin/conflicts',
+  path: '/admin/conflicts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminMergesRoute = AdminMergesRouteImport.update({
+  id: '/admin/merges',
+  path: '/admin/merges',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminPeopleRoute = AdminPeopleRouteImport.update({
+  id: '/admin/people',
+  path: '/admin/people',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRequestsRoute = AdminRequestsRouteImport.update({
   id: '/admin/requests',
   path: '/admin/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSitesRoute = AdminSitesRouteImport.update({
+  id: '/admin/sites',
+  path: '/admin/sites',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiEventsRoute = ApiEventsRouteImport.update({
@@ -66,9 +94,24 @@ const ApiAuthStartRoute = ApiAuthStartRouteImport.update({
   path: '/api/auth/start',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRegistryMacsDottsvRoute = ApiRegistryMacsDottsvRouteImport.update({
+  id: '/api/registry/macs.tsv',
+  path: '/api/registry/macs.tsv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRegistryNamesRoute = ApiRegistryNamesRouteImport.update({
+  id: '/api/registry/names',
+  path: '/api/registry/names',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRouterLeasesRoute = ApiRouterLeasesRouteImport.update({
   id: '/api/router/leases',
   path: '/api/router/leases',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRouterReportRoute = ApiRouterReportRouteImport.update({
+  id: '/api/router/report',
+  path: '/api/router/report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiRouterRolesRoute = ApiRouterRolesRouteImport.update({
@@ -76,46 +119,75 @@ const ApiRouterRolesRoute = ApiRouterRolesRouteImport.update({
   path: '/api/router/roles',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRouterStateRoute = ApiRouterStateRouteImport.update({
+  id: '/api/router/state',
+  path: '/api/router/state',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/admin/conflicts': typeof AdminConflictsRoute
+  '/admin/merges': typeof AdminMergesRoute
+  '/admin/people': typeof AdminPeopleRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/sites': typeof AdminSitesRoute
   '/api/events': typeof ApiEventsRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/finish': typeof ApiAuthFinishRoute
   '/api/auth/start': typeof ApiAuthStartRoute
+  '/api/registry/macs.tsv': typeof ApiRegistryMacsDottsvRoute
+  '/api/registry/names': typeof ApiRegistryNamesRoute
   '/api/router/leases': typeof ApiRouterLeasesRoute
+  '/api/router/report': typeof ApiRouterReportRoute
   '/api/router/roles': typeof ApiRouterRolesRoute
+  '/api/router/state': typeof ApiRouterStateRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/admin/conflicts': typeof AdminConflictsRoute
+  '/admin/merges': typeof AdminMergesRoute
+  '/admin/people': typeof AdminPeopleRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/sites': typeof AdminSitesRoute
   '/api/events': typeof ApiEventsRoute
   '/admin': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/finish': typeof ApiAuthFinishRoute
   '/api/auth/start': typeof ApiAuthStartRoute
+  '/api/registry/macs.tsv': typeof ApiRegistryMacsDottsvRoute
+  '/api/registry/names': typeof ApiRegistryNamesRoute
   '/api/router/leases': typeof ApiRouterLeasesRoute
+  '/api/router/report': typeof ApiRouterReportRoute
   '/api/router/roles': typeof ApiRouterRolesRoute
+  '/api/router/state': typeof ApiRouterStateRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/admin/conflicts': typeof AdminConflictsRoute
+  '/admin/merges': typeof AdminMergesRoute
+  '/admin/people': typeof AdminPeopleRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/sites': typeof AdminSitesRoute
   '/api/events': typeof ApiEventsRoute
   '/admin/': typeof AdminIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/auth/finish': typeof ApiAuthFinishRoute
   '/api/auth/start': typeof ApiAuthStartRoute
+  '/api/registry/macs.tsv': typeof ApiRegistryMacsDottsvRoute
+  '/api/registry/names': typeof ApiRegistryNamesRoute
   '/api/router/leases': typeof ApiRouterLeasesRoute
+  '/api/router/report': typeof ApiRouterReportRoute
   '/api/router/roles': typeof ApiRouterRolesRoute
+  '/api/router/state': typeof ApiRouterStateRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -123,54 +195,86 @@ export interface FileRouteTypes {
     | '/'
     | '/healthz'
     | '/pending'
+    | '/admin/conflicts'
+    | '/admin/merges'
+    | '/admin/people'
     | '/admin/requests'
+    | '/admin/sites'
     | '/api/events'
     | '/admin/'
     | '/api/auth/$'
     | '/api/auth/finish'
     | '/api/auth/start'
+    | '/api/registry/macs.tsv'
+    | '/api/registry/names'
     | '/api/router/leases'
+    | '/api/router/report'
     | '/api/router/roles'
+    | '/api/router/state'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/healthz'
     | '/pending'
+    | '/admin/conflicts'
+    | '/admin/merges'
+    | '/admin/people'
     | '/admin/requests'
+    | '/admin/sites'
     | '/api/events'
     | '/admin'
     | '/api/auth/$'
     | '/api/auth/finish'
     | '/api/auth/start'
+    | '/api/registry/macs.tsv'
+    | '/api/registry/names'
     | '/api/router/leases'
+    | '/api/router/report'
     | '/api/router/roles'
+    | '/api/router/state'
   id:
     | '__root__'
     | '/'
     | '/healthz'
     | '/pending'
+    | '/admin/conflicts'
+    | '/admin/merges'
+    | '/admin/people'
     | '/admin/requests'
+    | '/admin/sites'
     | '/api/events'
     | '/admin/'
     | '/api/auth/$'
     | '/api/auth/finish'
     | '/api/auth/start'
+    | '/api/registry/macs.tsv'
+    | '/api/registry/names'
     | '/api/router/leases'
+    | '/api/router/report'
     | '/api/router/roles'
+    | '/api/router/state'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   HealthzRoute: typeof HealthzRoute
   PendingRoute: typeof PendingRoute
+  AdminConflictsRoute: typeof AdminConflictsRoute
+  AdminMergesRoute: typeof AdminMergesRoute
+  AdminPeopleRoute: typeof AdminPeopleRoute
   AdminRequestsRoute: typeof AdminRequestsRoute
+  AdminSitesRoute: typeof AdminSitesRoute
   ApiEventsRoute: typeof ApiEventsRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAuthFinishRoute: typeof ApiAuthFinishRoute
   ApiAuthStartRoute: typeof ApiAuthStartRoute
+  ApiRegistryMacsDottsvRoute: typeof ApiRegistryMacsDottsvRoute
+  ApiRegistryNamesRoute: typeof ApiRegistryNamesRoute
   ApiRouterLeasesRoute: typeof ApiRouterLeasesRoute
+  ApiRouterReportRoute: typeof ApiRouterReportRoute
   ApiRouterRolesRoute: typeof ApiRouterRolesRoute
+  ApiRouterStateRoute: typeof ApiRouterStateRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -203,11 +307,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/conflicts': {
+      id: '/admin/conflicts'
+      path: '/admin/conflicts'
+      fullPath: '/admin/conflicts'
+      preLoaderRoute: typeof AdminConflictsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/merges': {
+      id: '/admin/merges'
+      path: '/admin/merges'
+      fullPath: '/admin/merges'
+      preLoaderRoute: typeof AdminMergesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/people': {
+      id: '/admin/people'
+      path: '/admin/people'
+      fullPath: '/admin/people'
+      preLoaderRoute: typeof AdminPeopleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/requests': {
       id: '/admin/requests'
       path: '/admin/requests'
       fullPath: '/admin/requests'
       preLoaderRoute: typeof AdminRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/sites': {
+      id: '/admin/sites'
+      path: '/admin/sites'
+      fullPath: '/admin/sites'
+      preLoaderRoute: typeof AdminSitesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/events': {
@@ -238,11 +370,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthStartRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/registry/macs.tsv': {
+      id: '/api/registry/macs.tsv'
+      path: '/api/registry/macs.tsv'
+      fullPath: '/api/registry/macs.tsv'
+      preLoaderRoute: typeof ApiRegistryMacsDottsvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/registry/names': {
+      id: '/api/registry/names'
+      path: '/api/registry/names'
+      fullPath: '/api/registry/names'
+      preLoaderRoute: typeof ApiRegistryNamesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/router/leases': {
       id: '/api/router/leases'
       path: '/api/router/leases'
       fullPath: '/api/router/leases'
       preLoaderRoute: typeof ApiRouterLeasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/router/report': {
+      id: '/api/router/report'
+      path: '/api/router/report'
+      fullPath: '/api/router/report'
+      preLoaderRoute: typeof ApiRouterReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/router/roles': {
@@ -252,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRouterRolesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/router/state': {
+      id: '/api/router/state'
+      path: '/api/router/state'
+      fullPath: '/api/router/state'
+      preLoaderRoute: typeof ApiRouterStateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -259,14 +419,22 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   HealthzRoute: HealthzRoute,
   PendingRoute: PendingRoute,
+  AdminConflictsRoute: AdminConflictsRoute,
+  AdminMergesRoute: AdminMergesRoute,
+  AdminPeopleRoute: AdminPeopleRoute,
   AdminRequestsRoute: AdminRequestsRoute,
+  AdminSitesRoute: AdminSitesRoute,
   ApiEventsRoute: ApiEventsRoute,
   AdminIndexRoute: AdminIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAuthFinishRoute: ApiAuthFinishRoute,
   ApiAuthStartRoute: ApiAuthStartRoute,
+  ApiRegistryMacsDottsvRoute: ApiRegistryMacsDottsvRoute,
+  ApiRegistryNamesRoute: ApiRegistryNamesRoute,
   ApiRouterLeasesRoute: ApiRouterLeasesRoute,
+  ApiRouterReportRoute: ApiRouterReportRoute,
   ApiRouterRolesRoute: ApiRouterRolesRoute,
+  ApiRouterStateRoute: ApiRouterStateRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

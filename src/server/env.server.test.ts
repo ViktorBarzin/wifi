@@ -24,8 +24,9 @@ import {
 	connectionBudget,
 	isCloud,
 	realtimeEnabled,
+	registryToken,
 	routerPollTimeoutMs,
-	routerToken,
+	routerTokens,
 	serviceInfo,
 	telemetrySettings,
 } from "./env.server";
@@ -73,19 +74,65 @@ describe("DEV_USER", () => {
 });
 
 describe("the router settings", () => {
-	test("ROUTER_TOKEN inline or from a file; unset is null", async () => {
-		setEnv({ ROUTER_TOKEN: undefined, ROUTER_TOKEN_FILE: undefined });
-		expect(routerToken()).toBeNull();
-		setEnv({ ROUTER_TOKEN: "inline-token" });
-		expect(routerToken()).toBe("inline-token");
+	const noTokens = {
+		ROUTER_TOKEN: undefined,
+		ROUTER_TOKEN_FILE: undefined,
+		ROUTER_TOKEN_LONDON: undefined,
+		ROUTER_TOKEN_LONDON_FILE: undefined,
+		ROUTER_TOKEN_SOFIA: undefined,
+		ROUTER_TOKEN_SOFIA_FILE: undefined,
+	};
+
+	test("consumer.cluster-only: no router token set means no site speaks", () => {
+		setEnv(noTokens);
+		expect(routerTokens().size).toBe(0);
+	});
+
+	test("consumer.cluster-only: each site's token maps to its site, and the legacy ROUTER_TOKEN to london", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "wifi-env-"));
 		try {
-			await writeFile(join(dir, "token"), "file-token\n");
+			await writeFile(join(dir, "sofia"), "sofia-token\n");
 			setEnv({
-				ROUTER_TOKEN: undefined,
-				ROUTER_TOKEN_FILE: join(dir, "token"),
+				...noTokens,
+				ROUTER_TOKEN: "legacy-token",
+				ROUTER_TOKEN_LONDON: "london-token",
+				ROUTER_TOKEN_SOFIA_FILE: join(dir, "sofia"),
 			});
-			expect(routerToken()).toBe("file-token");
+			expect([...routerTokens()].sort()).toEqual([
+				["legacy-token", "london"],
+				["london-token", "london"],
+				["sofia-token", "sofia"],
+			]);
+		} finally {
+			await rm(dir, { recursive: true });
+		}
+	});
+
+	test("consumer.cluster-only: an unreadable token file disables that site and nothing else", () => {
+		setEnv({
+			...noTokens,
+			ROUTER_TOKEN: "legacy-token",
+			ROUTER_TOKEN_SOFIA_FILE: "/nonexistent/wifi/sofia-token",
+		});
+		expect([...routerTokens()]).toEqual([["legacy-token", "london"]]);
+	});
+
+	test("consumer.cluster-only: each consumer has its own token, inline or from a file", async () => {
+		setEnv({
+			REGISTRY_TOKEN_PHPIPAM: "ipam-token",
+			REGISTRY_TOKEN_PHPIPAM_FILE: undefined,
+			REGISTRY_TOKEN_CLICKHOUSE: undefined,
+			REGISTRY_TOKEN_CLICKHOUSE_FILE: undefined,
+		});
+		expect(registryToken("phpipam")).toBe("ipam-token");
+		expect(registryToken("clickhouse")).toBeNull();
+		const dir = await mkdtemp(join(tmpdir(), "wifi-env-"));
+		try {
+			await writeFile(join(dir, "ch"), "ch-token\n");
+			setEnv({ REGISTRY_TOKEN_CLICKHOUSE_FILE: join(dir, "ch") });
+			expect(registryToken("clickhouse")).toBe("ch-token");
+			setEnv({ REGISTRY_TOKEN_CLICKHOUSE_FILE: join(dir, "missing") });
+			expect(registryToken("clickhouse")).toBeNull();
 		} finally {
 			await rm(dir, { recursive: true });
 		}
@@ -296,11 +343,14 @@ describe("connection budget", () => {
 		["nano", "2", 1, false],
 		["small", "4", 1, true],
 		["medium", "8", 3, true],
-	] as const)("%s (limit %s): pool %d, realtime %p", (_size, limit, poolMax, realtime) => {
-		setEnv({ CLOUD_DATABASE_CONNECTION_LIMIT: limit });
-		expect(connectionBudget().poolMax).toBe(poolMax);
-		expect(realtimeEnabled()).toBe(realtime);
-	});
+	] as const)(
+		"%s (limit %s): pool %d, realtime %p",
+		(_size, limit, poolMax, realtime) => {
+			setEnv({ CLOUD_DATABASE_CONNECTION_LIMIT: limit });
+			expect(connectionBudget().poolMax).toBe(poolMax);
+			expect(realtimeEnabled()).toBe(realtime);
+		},
+	);
 
 	test("CLOUD_DATABASE_POOL_SIZE sets the pool, with realtime on top", () => {
 		setEnv({

@@ -1,26 +1,41 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { CLIENT_ID_HEADER, clientId } from "@viktorbarzin/realtime/client";
 import { useRealtimeInvalidation } from "@viktorbarzin/realtime/react";
 import { useState } from "react";
 
 import { app } from "#/app.config";
+import { AdminError } from "#/components/admin-nav";
+import {
+	ErrorText,
+	formatSeen,
+	RenameForm,
+	RoleSelect,
+	writeHeaders,
+} from "#/components/registry";
 import { RoleMap } from "#/components/role-map";
+import { Button } from "#/components/ui/button";
+import { Input } from "#/components/ui/input";
 import { deviceKeys } from "#/lib/query-keys";
-import { isRole, ROLES, type Role } from "#/lib/roles";
+import type { KnownDeviceView, PersonView, SiteView } from "#/lib/registry";
+import type { Role } from "#/lib/roles";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import {
-	listDevices,
-	setDeviceName,
-	setDeviceRole,
-} from "#/server/wifi.functions";
-import type { DeviceView } from "#/server/wifi.server";
+	deleteKnownDevice,
+	listKnownDevices,
+	listPeople,
+	listSites,
+	setKnownDeviceOwner,
+	setKnownDeviceReservation,
+	setKnownDeviceRole,
+	setKnownDeviceTailnetNode,
+} from "#/server/registry.functions";
 
 /**
- * Every device the router has seen, with a role select and a name form per
- * row. Admins
- * only: the admin check runs inside getAdminOverview and the device
- * functions; a non-admin sees the "admins only" error.
+ * Every Known device: its MACs, where it was last seen, its sightings,
+ * reservations (pending ones too) and would-block counts, with every field
+ * editable (edit.admin-all). Admins only: the admin check runs inside
+ * getAdminOverview and every registry function; a non-admin sees the
+ * "admins only" error.
  */
 export const Route = createFileRoute("/admin/")({
 	loader: async ({ context }) => {
@@ -28,202 +43,401 @@ export const Route = createFileRoute("/admin/")({
 		if (!status.signedIn)
 			throw redirect({ href: status.signInUrl, reloadDocument: true });
 		const overview = await getAdminOverview();
-		await context.queryClient.ensureQueryData({
-			queryKey: deviceKeys.all,
-			queryFn: () => listDevices(),
-		});
+		await Promise.all([
+			context.queryClient.ensureQueryData({
+				queryKey: deviceKeys.known,
+				queryFn: () => listKnownDevices(),
+			}),
+			context.queryClient.ensureQueryData({
+				queryKey: deviceKeys.people,
+				queryFn: () => listPeople(),
+			}),
+			context.queryClient.ensureQueryData({
+				queryKey: deviceKeys.sites,
+				queryFn: () => listSites(),
+			}),
+		]);
 		return { status, overview };
 	},
-	component: AdminPage,
-	errorComponent: ({ error }) => (
-		<main className="mx-auto max-w-xl p-6">
-			<h1 className="mb-3 text-2xl font-semibold">Admin</h1>
-			<p role="alert">
-				{error instanceof Error ? error.message : String(error)}
-			</p>
-		</main>
-	),
+	component: DevicesPage,
+	errorComponent: ({ error }) => <AdminError title="Admin" error={error} />,
 });
 
-/** `2026-11-22 15:49 UTC`: the same on the server and in the browser, so hydration matches. */
-function formatSeen(iso: string): string {
-	return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-}
-
-/**
- * A device's name (`<name>.viktorbarzin.lan`) and fixed address. Both empty
- * removes the name; the router applies a change within seconds.
- */
-function NameForm({ device }: { device: DeviceView }) {
-	const queryClient = useQueryClient();
-	const [name, setNameValue] = useState(device.name ?? "");
-	const [fixedIp, setFixedIp] = useState(device.fixedIp ?? "");
-	const save = useMutation({
-		mutationFn: () =>
-			setDeviceName({
-				data: {
-					mac: device.mac,
-					name: name.trim() === "" ? null : name.trim(),
-					fixedIp: fixedIp.trim() === "" ? null : fixedIp.trim(),
-				},
-				headers: { [CLIENT_ID_HEADER]: clientId() },
-			}),
-		onSettled: () =>
-			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
-	});
-	const dirty =
-		name.trim() !== (device.name ?? "") ||
-		fixedIp.trim() !== (device.fixedIp ?? "");
-	return (
-		<form
-			className="mt-2 flex flex-wrap items-center gap-2"
-			onSubmit={(event) => {
-				event.preventDefault();
-				save.mutate();
-			}}
-		>
-			<input
-				aria-label={`Name of ${device.mac}`}
-				className="h-8 w-40 rounded-md border bg-background px-2 font-mono text-xs"
-				placeholder="name"
-				value={name}
-				onChange={(event) => setNameValue(event.target.value)}
-			/>
-			<input
-				aria-label={`Fixed address of ${device.mac}`}
-				className="h-8 w-32 rounded-md border bg-background px-2 font-mono text-xs"
-				placeholder="any address"
-				value={fixedIp}
-				onChange={(event) => setFixedIp(event.target.value)}
-			/>
-			<button
-				type="submit"
-				className="h-8 rounded-md border px-3 text-xs disabled:opacity-50"
-				disabled={!dirty || save.isPending}
-			>
-				Save
-			</button>
-			{save.isError ? (
-				<span role="alert" className="w-full text-xs text-destructive">
-					{save.error.message}
-				</span>
-			) : null}
-		</form>
-	);
-}
-
-function AdminPage() {
+function DevicesPage() {
 	const { status, overview } = Route.useLoaderData();
 	const queryClient = useQueryClient();
 	useRealtimeInvalidation({ queryClient, enabled: status.realtime });
+	const poll = status.realtime ? false : app.pollMs;
 	const devices = useQuery({
-		queryKey: deviceKeys.all,
-		queryFn: () => listDevices(),
-		refetchInterval: status.realtime ? false : app.pollMs,
+		queryKey: deviceKeys.known,
+		queryFn: () => listKnownDevices(),
+		refetchInterval: poll,
 	});
-	const set = useMutation({
-		mutationFn: (change: { mac: string; role: Role | null }) =>
-			setDeviceRole({
-				data: change,
-				headers: { [CLIENT_ID_HEADER]: clientId() },
-			}),
-		onSettled: () =>
-			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+	const people = useQuery({
+		queryKey: deviceKeys.people,
+		queryFn: () => listPeople(),
+		refetchInterval: poll,
 	});
+	const sites = useQuery({
+		queryKey: deviceKeys.sites,
+		queryFn: () => listSites(),
+		refetchInterval: poll,
+	});
+	const managed = (sites.data ?? []).filter((s) => s.manage === "manage");
 
 	return (
 		<main
-			className="mx-auto flex max-w-2xl flex-col gap-4 p-4 sm:p-6"
+			className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6"
 			data-testid="admin-home"
 		>
 			<h1 className="text-2xl font-semibold">All devices</h1>
 			<p className="text-sm text-muted-foreground">
-				Signed in to {app.displayName} as {overview.username}. A device with no
-				role is a guest. A name becomes name.viktorbarzin.lan; a fixed address
-				is one the router always gives that device.
+				Signed in to {app.displayName} as {overview.username}. One row per Known
+				device, whatever site it is at. A device with no role is a guest at
+				every site. A name becomes name.viktorbarzin.lan at the site the device
+				was seen at last.
 			</p>
-			<RoleMap />
-			{set.isError ? (
-				<p role="alert" className="text-sm text-destructive">
-					Could not change the role: {set.error.message}
-				</p>
-			) : null}
 			{devices.isPending ? (
 				<p className="text-muted-foreground">Loading...</p>
 			) : devices.isError ? (
 				<p role="alert">Could not load the devices.</p>
 			) : (
-				<div data-testid="devices">
+				<div data-testid="devices" className="overflow-x-auto">
 					<table className="w-full text-left text-sm">
 						<thead className="text-muted-foreground">
 							<tr>
 								<th className="p-2 font-medium">Device</th>
-								<th className="p-2 font-medium">Role</th>
+								<th className="p-2 font-medium">Seen</th>
+								<th className="p-2 font-medium">Reservations</th>
+								<th className="p-2 font-medium">Would block</th>
+								<th className="p-2 font-medium">Edit</th>
 							</tr>
 						</thead>
 						<tbody>
 							{devices.data.map((device) => (
-								<tr
-									key={device.mac}
-									className="border-t align-top"
-									data-testid="device-row"
-									data-mac={device.mac}
-								>
-									<td className="p-2">
-										<div className="font-medium break-words">
-											{device.name ?? device.hostname ?? "Unnamed device"}
-										</div>
-										<div className="font-mono text-xs">{device.mac}</div>
-										<div className="text-xs text-muted-foreground">
-											{device.ip}
-											{device.name &&
-											device.hostname &&
-											device.hostname !== device.name
-												? `, calls itself ${device.hostname}`
-												: ""}
-											, last seen {formatSeen(device.lastSeen)}
-										</div>
-										<NameForm
-											key={`${device.name}|${device.fixedIp}`}
-											device={device}
-										/>
-									</td>
-									<td className="p-2">
-										<select
-											aria-label={`Role of ${device.mac}`}
-											className="h-9 rounded-md border bg-background px-2"
-											value={device.role ?? "guest"}
-											disabled={set.isPending}
-											onChange={(event) => {
-												const value = event.target.value;
-												set.mutate({
-													mac: device.mac,
-													role: isRole(value) ? value : null,
-												});
-											}}
-										>
-											<option value="guest">guest</option>
-											{ROLES.map((role) => (
-												<option key={role} value={role}>
-													{role}
-												</option>
-											))}
-										</select>
-									</td>
-								</tr>
+								<DeviceRow
+									key={device.id}
+									device={device}
+									people={people.data ?? []}
+									managed={managed}
+								/>
 							))}
 						</tbody>
 					</table>
 				</div>
 			)}
+			<RoleMap />
 			{status.cloud ? null : (
 				<a className="underline" href="/admin/requests">
 					Access requests ({overview.pendingRequests ?? 0})
 				</a>
 			)}
-			<a className="text-sm underline" href="/">
-				Back to {app.displayName}
-			</a>
 		</main>
+	);
+}
+
+function DeviceRow({
+	device,
+	people,
+	managed,
+}: {
+	device: KnownDeviceView;
+	people: PersonView[];
+	managed: SiteView[];
+}) {
+	const queryClient = useQueryClient();
+	const refresh = () =>
+		queryClient.invalidateQueries({ queryKey: deviceKeys.all });
+	const key = device.macs[0]?.mac ?? device.id;
+	const role = useMutation({
+		mutationFn: (value: Role | null) =>
+			setKnownDeviceRole({
+				data: { deviceId: device.id, role: value },
+				headers: writeHeaders(),
+			}),
+		onSettled: refresh,
+	});
+	const owner = useMutation({
+		mutationFn: (ownerId: string | null) =>
+			setKnownDeviceOwner({
+				data: { deviceId: device.id, ownerId },
+				headers: writeHeaders(),
+			}),
+		onSettled: refresh,
+	});
+	const remove = useMutation({
+		mutationFn: () =>
+			deleteKnownDevice({
+				data: { deviceId: device.id },
+				headers: writeHeaders(),
+			}),
+		onSettled: refresh,
+	});
+	const blocked = device.wouldBlock.reduce((n, w) => n + w.count, 0);
+	return (
+		<tr
+			className="border-t align-top"
+			data-testid="device-row"
+			data-device-id={device.id}
+			data-mac={key}
+		>
+			<td className="p-2">
+				<div className="font-medium break-words" data-testid="device-title">
+					{device.name ?? device.sightings[0]?.hostname ?? "Unnamed device"}
+					{device.name === null ? (
+						<span className="text-xs text-muted-foreground"> (unnamed)</span>
+					) : null}
+				</div>
+				<ul className="font-mono text-xs">
+					{device.macs.map((m) => (
+						<li key={m.mac}>
+							{m.mac}
+							{m.extender ? (
+								<span className="text-muted-foreground">
+									{" "}
+									(made by {m.extender})
+								</span>
+							) : null}
+						</li>
+					))}
+				</ul>
+				<div className="text-xs text-muted-foreground">
+					{device.owner ? `${device.owner.name}'s, ` : ""}
+					{device.role ?? "guest"}
+					{device.tailnetNodeId !== null
+						? `, tailnet node ${device.tailnetNodeId}`
+						: ""}
+				</div>
+			</td>
+			<td className="p-2 text-xs">
+				<div data-testid="last-seen">
+					{device.lastSite ?? "never seen"}, {formatSeen(device.lastSeenAt)}
+				</div>
+				<ul className="text-muted-foreground">
+					{device.sightings.map((s) => (
+						<li key={`${s.mac}-${s.site}`}>
+							{s.site} {s.ip}
+							{s.hostname ? ` "${s.hostname}"` : ""}, {formatSeen(s.lastSeenAt)}
+						</li>
+					))}
+				</ul>
+			</td>
+			<td className="p-2 text-xs" data-testid="reservations">
+				<ul>
+					{device.reservations.map((r) => (
+						<li key={`${r.mac}-${r.site}`}>
+							{r.site} {r.ip ?? "pending"}
+							<span className="text-muted-foreground">
+								{" "}
+								({r.mac}, {r.source})
+							</span>
+						</li>
+					))}
+				</ul>
+				{device.macs.flatMap((m) =>
+					managed.map((site) => (
+						<ReservationForm
+							key={`${m.mac}-${site.id}-${
+								device.reservations.find(
+									(r) => r.mac === m.mac && r.site === site.id,
+								)?.ip ?? ""
+							}`}
+							mac={m.mac}
+							site={site.id}
+							ip={
+								device.reservations.find(
+									(r) => r.mac === m.mac && r.site === site.id,
+								)?.ip ?? null
+							}
+						/>
+					)),
+				)}
+			</td>
+			<td className="p-2 text-xs" data-testid="would-block">
+				{blocked === 0 ? (
+					<span className="text-muted-foreground">none</span>
+				) : (
+					<>
+						<div className="font-medium">{blocked} connections</div>
+						<ul className="text-muted-foreground">
+							{device.wouldBlock.map((w) => (
+								<li key={`${w.site}-${w.mac}-${w.dst}-${w.port}`}>
+									{w.site}: {w.dst} {w.port} x{w.count}
+								</li>
+							))}
+						</ul>
+					</>
+				)}
+			</td>
+			<td className="flex min-w-72 flex-col gap-2 p-2">
+				<RenameForm
+					key={device.name ?? ""}
+					deviceId={device.id}
+					name={device.name}
+					label={`Name of ${key}`}
+				/>
+				<div className="flex flex-wrap items-center gap-2">
+					<RoleSelect
+						label={`Role of ${key}`}
+						value={device.role}
+						disabled={role.isPending}
+						onChange={(value) => role.mutate(value)}
+					/>
+					<select
+						aria-label={`Owner of ${key}`}
+						className="h-8 rounded-md border bg-background px-2 text-sm"
+						value={device.owner?.id ?? ""}
+						disabled={owner.isPending}
+						onChange={(event) =>
+							owner.mutate(
+								event.target.value === "" ? null : event.target.value,
+							)
+						}
+					>
+						<option value="">no owner</option>
+						{people.map((p) => (
+							<option key={p.id} value={p.id}>
+								{p.name}
+							</option>
+						))}
+					</select>
+				</div>
+				<TailnetForm
+					key={device.tailnetNodeId ?? "none"}
+					deviceId={device.id}
+					nodeId={device.tailnetNodeId}
+					label={`Tailnet node of ${key}`}
+				/>
+				<div>
+					<Button
+						size="xs"
+						variant="ghost"
+						disabled={remove.isPending}
+						onClick={() => {
+							if (
+								window.confirm(
+									"Delete this device? Its name and reservations go at every site, and it becomes a guest.",
+								)
+							)
+								remove.mutate();
+						}}
+					>
+						Delete
+					</Button>
+				</div>
+				<ErrorText error={role.error ?? owner.error ?? remove.error} />
+			</td>
+		</tr>
+	);
+}
+
+/** Link a Headscale node by its numeric id; empty unlinks it (device.tailnet-link). */
+function TailnetForm({
+	deviceId,
+	nodeId,
+	label,
+}: {
+	deviceId: string;
+	nodeId: number | null;
+	label: string;
+}) {
+	const queryClient = useQueryClient();
+	const [value, setValue] = useState(nodeId === null ? "" : String(nodeId));
+	const save = useMutation({
+		mutationFn: () => {
+			const trimmed = value.trim();
+			const parsed = trimmed === "" ? null : Number(trimmed);
+			if (parsed !== null && !Number.isSafeInteger(parsed))
+				throw new Error("a tailnet node id is a whole number");
+			return setKnownDeviceTailnetNode({
+				data: { deviceId, nodeId: parsed },
+				headers: writeHeaders(),
+			});
+		},
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+	});
+	return (
+		<form
+			className="flex flex-wrap items-center gap-2"
+			onSubmit={(event) => {
+				event.preventDefault();
+				save.mutate();
+			}}
+		>
+			<Input
+				aria-label={label}
+				className="h-8 w-28 font-mono text-xs"
+				inputMode="numeric"
+				placeholder="tailnet node"
+				value={value}
+				onChange={(event) => setValue(event.target.value)}
+			/>
+			<Button
+				type="submit"
+				size="sm"
+				variant="outline"
+				disabled={
+					value.trim() === (nodeId === null ? "" : String(nodeId)) ||
+					save.isPending
+				}
+			>
+				Link
+			</Button>
+			<div className="w-full">
+				<ErrorText error={save.error} />
+			</div>
+		</form>
+	);
+}
+
+/** One MAC's fixed address at one managed site; empty removes it. */
+function ReservationForm({
+	mac,
+	site,
+	ip,
+}: {
+	mac: string;
+	site: string;
+	ip: string | null;
+}) {
+	const queryClient = useQueryClient();
+	const [value, setValue] = useState(ip ?? "");
+	const save = useMutation({
+		mutationFn: () =>
+			setKnownDeviceReservation({
+				data: { mac, site, ip: value.trim() === "" ? null : value.trim() },
+				headers: writeHeaders(),
+			}),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
+	});
+	return (
+		<form
+			className="mt-1 flex flex-wrap items-center gap-1"
+			onSubmit={(event) => {
+				event.preventDefault();
+				save.mutate();
+			}}
+		>
+			<Input
+				aria-label={`Address of ${mac} at ${site}`}
+				className="h-7 w-32 font-mono text-xs"
+				placeholder={`${site} address`}
+				value={value}
+				onChange={(event) => setValue(event.target.value)}
+			/>
+			<Button
+				type="submit"
+				size="xs"
+				variant="outline"
+				disabled={value.trim() === (ip ?? "") || save.isPending}
+			>
+				Save
+			</Button>
+			<div className="w-full">
+				<ErrorText error={save.error} />
+			</div>
+		</form>
 	);
 }
