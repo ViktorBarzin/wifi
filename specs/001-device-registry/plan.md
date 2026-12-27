@@ -78,7 +78,7 @@ Each step leaves every site working and can be checked on its own (quickstart ro
 5. **Names to DNS.** The importer reads `/api/registry/names` and writes the Sofia forward records. Names keep the form a person gave them, `-london` included. [2]
 6. **Rename.** `devices.viktorbarzin.me` with the redirect, and the agents' URL. [11]
 7. **Presence and logs.** Mosquitto on the London and Sofia routers, the agent's presence loop, ha-london's MQTT integration, and the Sofia bridge user on ha-sofia's broker (tell Emil first). Then the ClickHouse dictionary with its named collection, and the NetworkPolicy and `/api/registry/` deny. [9, 10, 10b]
-8. **Tailnet.** In one apply: Headscale switches to database policy mode, the base policy is loaded with `headscale policy set`, and copied to Vault. Then the registry push with check, and alerts on push age and API key expiry. [7]
+8. **Tailnet.** In one apply: Headscale switches to database policy mode (`HEADSCALE_POLICY_MODE=database`), the init container `policy-seed` loads the base policy with `headscale policy set` when the database holds none, and Terraform copies the base to Vault. The `stacks/vault` `ci` and `terraform_state` policies get `secret/headscale` first. Then the registry push (`src/lib/tailnet-policy.ts`, `src/server/tailnet.server.ts`): every 60 s it builds the policy, runs Headscale's check, sets it when it differs from the live one, and puts back any out-of-band change. A refused check is shown on `/admin`. `TAILNET_PUSH` turns it on. Alerts: `HeadscalePolicyPushStale`, `HeadscalePolicyPushFailing`, `HeadscalePolicyDrift`, `HeadscaleApiKeyExpiring`, and `TailscaleProbeReachesApiServer` from the tailnet probe node. [7]
 9. **Enforce per site.** Viktor reviews each site's would-block counts, covering ha-sofia's flows (R11), then switches Sofia, then Valchedrym and Mladost 3. [6]
 10. **Open ports.** Added by Viktor on 2026-12-26, built before step 3. A background loop in the app checks each recently seen device's address on the listed ports every 6 hours, one connection at a time, and the admin device list shows the results as links (`ports.*`). Nothing changes on the routers.
 
@@ -107,7 +107,9 @@ drizzle/0006_*.sql …                 # additive migrations, London data move
 src/server/registry.server.ts        # Known devices, sightings, reservations, merges, retention
 src/server/sync.server.ts            # two-way reservation comparison (R3)
 src/server/router.server.ts          # format=3 beside format=2
-src/server/consumers.server.ts       # names, macs.tsv, Headscale policy
+src/server/consumers.server.ts       # names, macs.tsv
+src/lib/tailnet-policy.ts            # the tailnet policy: base + kd- hosts + a grant per ROLE_GRANTS row
+src/server/tailnet.server.ts         # the Headscale policy push every 60 s: check, set, drift restore (tailnet_sync)
 src/server/ports.server.ts           # open-port checks every 6 h (ports.*)
 src/lib/roles.ts                     # one role table: ROLE_ACCESS + router grant lines
 src/routes/admin/*                   # devices, people, merges, conflicts, sites
@@ -119,12 +121,13 @@ scripts/site-agent/site-agent.sh     # replaces scripts/london-flint/london-role
 scripts/site-agent/firewall.include  # rebuilds rules and sets from the state file on every reload
 scripts/site-agent/test.sh           # fake-root harness
 scripts/{sofia-flint,london-flint,valchedrym-openwrt,mladost3-openwrt}/provision.sh   # install, conf, sysupgrade.conf
-stacks/wifi/main.tf                  # host, extra origin, per-site tokens, consumer tokens, nginx redirect and /api/registry/ deny, NetworkPolicy namespaces
+stacks/wifi/main.tf                  # host, extra origin, per-site tokens, consumer tokens, nginx redirect and /api/registry/ deny, NetworkPolicy namespaces, Headscale key, base policy and TAILNET_PUSH
 stacks/phpipam/files/phpipam_import.py   # registry names source
-stacks/headscale/                    # policy mode database, base policy loaded in the same apply and copied to Vault, API key
+stacks/headscale/                    # policy mode database, policy-seed init container, base policy copied to Vault, probe of the API server
+stacks/vault/                        # ci and terraform_state policies may write secret/headscale
 stacks/claude-sessions/files/schema.sql  # devices_by_mac dictionary; token via named collection from a Secret
 ha-london / ha-sofia                 # MQTT integration on ha-london; bridge user on ha-sofia's Mosquitto add-on
-monitoring alerts                    # SiteAgentSyncStale (replaces LondonRoleSyncStale), HeadscalePolicyPushStale, HeadscaleApiKeyExpiring, Valchedrym fail2ban down
+monitoring alerts                    # SiteAgentSyncStale (replaces LondonRoleSyncStale), HeadscalePolicyPushStale, HeadscalePolicyPushFailing, HeadscalePolicyDrift, HeadscaleApiKeyExpiring, TailscaleProbeReachesApiServer, Valchedrym fail2ban down
 docs: architecture/{london-site,dns,networking,vpn}.md, runbooks, service-catalog
 ```
 

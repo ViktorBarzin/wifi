@@ -64,16 +64,26 @@ Facts were read live on 2026-12-26 from the four site routers (read-only SSH), t
 ## R5. Tailnet roles added through a registry-pushed Headscale policy
 
 - **Decision**:
-  - Headscale 0.29.9 switches to policy mode `database`.
-  - Terraform keeps the base policy (`stacks/headscale/acl.hujson`), writes it to Vault `secret/headscale` `base_policy`, and in the **same apply** loads it with `headscale policy set` so there is never a moment with no policy. **[challenge]** In database mode, no stored policy means everything is allowed.
-  - The registry adds a `hosts` alias per linked node and a grant per role, runs the check, and sets the result through the API.
-  - Per-user grants stay as the floor, and a role adds to them (`role.tailnet`). **[challenge]** Tailnet ACLs are a union of allows, and `group:admin` already reaches `0.0.0.0/0`. Viktor chose "role adds on top" on 2026-12-26.
+  - Headscale 0.29.9 switches to policy mode `database`, set by the env var `HEADSCALE_POLICY_MODE=database`, which overrides the config file.
+  - Terraform keeps the base policy (`stacks/headscale/acl.hujson`) and writes it to Vault `secret/headscale` `base_policy`. The same apply adds an init container, `policy-seed`, that loads the base with `headscale policy set` when the database holds no policy. It runs before Headscale starts, and the Recreate strategy has stopped the old pod first, so there is never a moment with no policy. **[challenge]** In database mode, no stored policy means everything is allowed. The init container stays: a fresh or emptied database never serves allow-all, and any other read error stops the pod from starting.
+  - The registry adds a `hosts` alias `kd-<name>` per linked node and one grant per row of the role's `ROLE_GRANTS`, runs Headscale's check, and sets the result through the API.
+  - Per-user grants stay as the floor, and a role adds to them (`role.tailnet`). **[challenge]** Tailnet ACLs are a union of allows, and `group:admin` already reaches `0.0.0.0/0`. Viktor chose "role adds on top" on 2026-12-26. `EVERYONE_GRANTS` stay site-only, because on the tailnet the base policy is what everyone reaches.
+- **Headscale 0.29.9 facts**, verified on a scratch `headscale:v0.29.9` container on 2026-12-27:
+  - `GET /api/v1/policy` returns `{policy, updatedAt}`. `PUT /api/v1/policy` takes `{policy}`, stores the exact string, and a later `GET` returns it byte for byte. `updatedAt` changes on every `PUT`.
+  - `POST /api/v1/policy/check` takes `{policy}`. It returns `{}` with 200, or 400 `{code: 3, message}` for a parse error or a failed test; the check runs the policy's `tests` block too.
+  - A `PUT` of an invalid policy returns 500 `{code: 2}`, and the live policy stays.
+  - In **grants**, the destination `0.0.0.0/0` is refused ("use * or autogroup:internet"), and `*` means only the tailnet ranges. Admin's grant is therefore `0.0.0.0/1` plus `128.0.0.0/1`. In **acls**, `0.0.0.0/0:*` is accepted, which the base uses for `group:admin`. One policy can mix acls and grants.
+  - An API key is `hskey-api-<12-character prefix>-<secret>`, and the prefix may contain `-`. `GET /api/v1/apikey` lists `prefix` as `hskey-api-<prefix>-***`, so the registry finds its own key's expiry by the key's first 22 characters.
 - **Keeping it current**:
-  - The registry re-pushes when the Vault base changes.
-  - The Headscale API key gets a long expiry. Alerts fire on key expiry within 14 days and on a policy push older than 1 hour that is still marked dirty.
-  - API keys are all-access in 0.29.9, so the key lives only in the registry's Secret.
-- **Rationale**: A tagged node stops being user-owned in 0.29, which breaks the user rules. Off-site, OPNsense source-NATs tailnet traffic.
-- **Linked nodes**: when a phone re-registers, its node id changes. The registry flags a linked node that has disappeared, so the link can be renewed.
+  - Every 60 s the registry builds the policy from the base and the links, and compares it with the live one. It sets the policy only when the two differ. A role, link or base change is live within about a minute (`outcome.role-applies-in-5min`), and no "dirty" flag is kept.
+  - The base reaches the app as the env var `HEADSCALE_BASE_POLICY`, from an ExternalSecret that refreshes every 5 minutes. A changed base restarts the pod, and the next pass pushes it.
+  - The registry is the only writer. A live policy that is neither the built one nor the one last set counts as drift and is put back on the same pass. The `HeadscalePolicyDrift` alert reports each drift. A restored Headscale database heals within a minute.
+  - Any failure keeps the last good policy and records the error. Alerts fire when no pass has been in sync for an hour (`HeadscalePolicyPushStale`), when every pass for 10 minutes failed (`HeadscalePolicyPushFailing`), on a drift (`HeadscalePolicyDrift`), on the key expiring within 14 days (`HeadscaleApiKeyExpiring`), and when the tailnet probe node reaches the API server through the tunnel (`TailscaleProbeReachesApiServer`; the probe runs that check only while `10.0.20.0/24` is a peer's primary route in its netmap, because tailscaled's userspace proxy dials any address no route covers from the pod itself).
+  - **[challenge]** Headscale's check runs the base `tests` against the whole policy, so one role grant that breaks a base test refuses the push for every device. Base tests outrank roles: `/admin` shows the refusal with Headscale's reason while it lasts, and the admin changes the role, the link or the base test.
+  - API keys are all-access in 0.29.9, so the key lives only in the registry's Secret (Vault `secret/wifi` `headscale_api_key`), with a 365-day expiry.
+  - The env var `TAILNET_PUSH=on|off` is the kill switch. Unset means off, so a dev server, the e2e stack and the tests never push.
+- **Rationale**: A tagged node stops being user-owned in 0.29, which breaks the user rules. Off-site, OPNsense source-NATs tailnet traffic, so the Headscale policy is the only place to gate a roaming phone.
+- **Linked nodes**: when a phone re-registers, its node id changes. The registry flags a linked node that Headscale no longer lists ("not in Headscale" on the admin list, `wifi_tailnet_links_missing`), so the link can be renewed.
 
 ## R6. Presence from the site routers, over Mosquitto on the router
 

@@ -71,6 +71,13 @@
       "when": 1798333452590,
       "tag": "0009_sofia_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798338253764,
+      "tag": "0010_tailnet_sync",
+      "breakpoints": true
     }
   ]
 }

@@ -22,11 +22,13 @@ import type {
 	PersonView,
 	PortCheckView,
 	SiteView,
+	TailnetStatusView,
 } from "#/lib/registry";
 import type { Role } from "#/lib/roles";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import {
 	deleteKnownDevice,
+	getTailnetStatus,
 	listKnownDevices,
 	listPeople,
 	listSites,
@@ -89,6 +91,12 @@ function DevicesPage() {
 		queryFn: () => listSites(),
 		refetchInterval: poll,
 	});
+	// Polled even with realtime on: the push loop writes no registry event.
+	const tailnet = useQuery({
+		queryKey: deviceKeys.tailnet,
+		queryFn: () => getTailnetStatus(),
+		refetchInterval: app.pollMs,
+	});
 	const managed = (sites.data ?? []).filter((s) => s.manage === "manage");
 
 	return (
@@ -103,6 +111,7 @@ function DevicesPage() {
 				every site. A name becomes name.viktorbarzin.lan at the site the device
 				was seen at last.
 			</p>
+			{tailnet.data ? <TailnetPushFailing status={tailnet.data} /> : null}
 			{devices.isPending ? (
 				<p className="text-muted-foreground">Loading...</p>
 			) : devices.isError ? (
@@ -140,6 +149,29 @@ function DevicesPage() {
 				</a>
 			)}
 		</main>
+	);
+}
+
+/**
+ * Shown while the tailnet push's last pass failed (role.tailnet). Headscale
+ * checks the whole policy, so one refused role grant holds back every role
+ * and link change until the role, the link or the base policy changes.
+ */
+function TailnetPushFailing({ status }: { status: TailnetStatusView }) {
+	if (status.lastError === null) return null;
+	return (
+		<p
+			role="alert"
+			className="text-sm text-destructive"
+			data-testid="tailnet-push-failing"
+		>
+			The tailnet push failed at {formatSeen(status.lastErrorAt)}:{" "}
+			{status.lastError}. The tailnet keeps{" "}
+			{status.lastInSyncAt === null
+				? "the policy it had before the registry's first push"
+				: `the policy from ${formatSeen(status.lastInSyncAt)}`}
+			, so no role or link change reaches it until this clears.
+		</p>
 	);
 }
 
@@ -214,6 +246,9 @@ function DeviceRow({
 					{device.tailnetNodeId !== null
 						? `, tailnet node ${device.tailnetNodeId}`
 						: ""}
+					{device.tailnetMissing ? (
+						<span className="text-destructive"> (not in Headscale)</span>
+					) : null}
 				</div>
 			</td>
 			<td className="p-2 text-xs">

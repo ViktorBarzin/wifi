@@ -1,7 +1,8 @@
 /**
- * The registry migrations (0006 tables, 0007 London data) against a real
- * Postgres (TEST_DATABASE_URL). The London tables are seeded at migration
- * 0005, the state production is in, then the rest of drizzle/ runs on top.
+ * The registry migrations (0006 tables, 0007 London data, 0010 the tailnet
+ * push's row) against a real Postgres (TEST_DATABASE_URL). The London
+ * tables are seeded at migration 0005, the state production is in, then the
+ * rest of drizzle/ runs on top.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
@@ -387,6 +388,39 @@ describe.skipIf(!adminUrl)("registry migrations on an empty database", () => {
 			const counted: { count: string }[] =
 				await database.client`select count(*)::text as count from known_devices`;
 			expect(counted).toEqual([{ count: "0" }]);
+		} finally {
+			await database.drop();
+		}
+	});
+
+	test("role.tailnet: 0010 seeds the one tailnet_sync row, never pushed, nothing missing", async () => {
+		if (!adminUrl) return;
+		const database = await migratedTestDatabase({
+			adminUrl,
+			migrationsFolder: drizzleDir,
+			lockKey: app.migrationLockKey,
+			prefix: "wifi_migrate_tailnet",
+		});
+		try {
+			const rows = await database.client`
+				select id, last_pushed_sha, last_in_sync_at, last_error,
+					drift_count::text as drift_count, missing_node_ids::text as missing,
+					api_key_expires_at
+				from tailnet_sync`;
+			expect(rows).toEqual([
+				{
+					id: 1,
+					last_pushed_sha: null,
+					last_in_sync_at: null,
+					last_error: null,
+					drift_count: "0",
+					missing: "{}",
+					api_key_expires_at: null,
+				},
+			]);
+			expect(
+				await fails(database.client`insert into tailnet_sync (id) values (2)`),
+			).toBe(true);
 		} finally {
 			await database.drop();
 		}

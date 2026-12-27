@@ -260,6 +260,39 @@ export function portChecksEnabled(): boolean {
 	throw new Error(`PORT_CHECKS must be "on" or "off" (got "${value}")`);
 }
 
+/**
+ * TAILNET_PUSH, `on` or `off`: the registry pushes the tailnet policy to
+ * Headscale (role.tailnet). Unset: off everywhere, so a dev server, the e2e
+ * stack and the tests never write a policy; only the deployed app sets it.
+ */
+export function tailnetPushEnabled(): boolean {
+	const value = env("TAILNET_PUSH");
+	if (value === null || value === "off") return false;
+	if (value === "on") return true;
+	throw new Error(`TAILNET_PUSH must be "on" or "off" (got "${value}")`);
+}
+
+export interface TailnetSettings {
+	/** HEADSCALE_API_URL: Headscale inside the cluster, without `/api/v1`. */
+	apiUrl: string | null;
+	/** HEADSCALE_API_KEY: all-access in Headscale 0.29, so it lives only in this app's Secret. */
+	apiKey: string | null;
+	/** HEADSCALE_BASE_POLICY: the base policy JSON, from Vault `secret/headscale` `base_policy`. */
+	basePolicy: string | null;
+}
+
+/**
+ * The tailnet push's settings, read on every pass. A missing or unreadable
+ * value is null: the push records it as its error, and the app runs on.
+ */
+export function tailnetSettings(): TailnetSettings {
+	return {
+		apiUrl: env("HEADSCALE_API_URL"),
+		apiKey: optionalSecret("HEADSCALE_API_KEY"),
+		basePolicy: optionalSecret("HEADSCALE_BASE_POLICY"),
+	};
+}
+
 export function metricsPort(): number | null {
 	return parseMetricsPort(runtimeEnv.METRICS_PORT);
 }

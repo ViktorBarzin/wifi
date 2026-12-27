@@ -20,4 +20,6 @@ export const deviceKeys = {
 	conflicts: (includeDismissed: boolean) =>
 		[...all, "conflicts", includeDismissed] as const,
 	sites: [...all, "sites"] as const,
+	/** The tailnet push's last outcome (admin). */
+	tailnet: [...all, "tailnet"] as const,
 };

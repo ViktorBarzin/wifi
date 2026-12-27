@@ -362,6 +362,36 @@ export const openPorts = pgTable(
 	],
 );
 
+/**
+ * One row (id 1): the tailnet policy push's state (role.tailnet). The push
+ * compares the live policy with the one it builds every minute, so no
+ * "dirty" flag is kept; this row is what /metrics and the admin list read.
+ */
+export const tailnetSync = pgTable(
+	"tailnet_sync",
+	{
+		id: smallint("id").primaryKey().default(1),
+		/** SHA-256 hex of the policy text the registry last set. */
+		lastPushedSha: text("last_pushed_sha"),
+		lastPushedAt: at("last_pushed_at"),
+		/** The last pass that left the live policy equal to the one built. */
+		lastInSyncAt: at("last_in_sync_at"),
+		/** Why the last pass failed (`unauthorized`, `unreachable`, `refused: …`); null after a good pass. */
+		lastError: text("last_error"),
+		lastErrorAt: at("last_error_at"),
+		/** Live policies that were neither the built one nor the last one set: an out-of-band write. */
+		driftCount: bigint("drift_count", { mode: "number" }).default(0).notNull(),
+		/** Linked node ids Headscale does not list (device.tailnet-link). */
+		missingNodeIds: bigint("missing_node_ids", { mode: "number" })
+			.array()
+			.default(sql`'{}'`)
+			.notNull(),
+		/** When the registry's own API key expires. */
+		apiKeyExpiresAt: at("api_key_expires_at"),
+	},
+	(table) => [check("tailnet_sync_one_row", sql`${table.id} = 1`)],
+);
+
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSite = typeof sites.$inferInsert;
 export type PersonRow = typeof people.$inferSelect;

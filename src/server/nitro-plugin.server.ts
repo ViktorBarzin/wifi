@@ -14,9 +14,12 @@
  *   turns realtime off;
  * - the open-port checks (ports.server.ts) start in the background when
  *   PORT_CHECKS allows them (off by default in development and test);
- * - SIGTERM/SIGINT stop the port checks, close the SSE streams and LISTEN,
- *   let in-flight requests finish, send queued telemetry, close the metrics
- *   listener and the pool, then exit.
+ * - the tailnet policy push (tailnet.server.ts) starts in the background
+ *   when TAILNET_PUSH is on (off unless set, so only the deployed app
+ *   writes Headscale's policy);
+ * - SIGTERM/SIGINT stop the port checks and the tailnet push, close the SSE
+ *   streams and LISTEN, let in-flight requests finish, send queued
+ *   telemetry, close the metrics listener and the pool, then exit.
  */
 import * as Sentry from "@sentry/bun";
 import { installJsonConsole, setLogService } from "@viktorbarzin/log";
@@ -38,11 +41,14 @@ import {
 	portChecksEnabled,
 	realtimeEnabled,
 	serviceInfo,
+	tailnetPushEnabled,
+	tailnetSettings,
 	telemetrySettings,
 } from "./env.server";
 import { wifiMetrics } from "./metrics.server";
 import { startPortChecks, tcpConnect } from "./ports.server";
 import { realtime } from "./realtime.server";
+import { startTailnetSync } from "./tailnet.server";
 
 export default definePlugin(() => {
 	// Bun-only steps; `vite dev` may run the server outside Bun.
@@ -72,9 +78,17 @@ export default definePlugin(() => {
 					deps: { connect: tcpConnect, fetch },
 				})
 			: null;
+	const tailnet =
+		databaseConfigured() && tailnetPushEnabled()
+			? startTailnetSync({
+					db: () => pool.getDb(),
+					deps: { fetch, settings: tailnetSettings },
+				})
+			: null;
 	installShutdown({
 		beforeDrain: [
 			{ name: "port-checks", run: () => portChecks?.stop() },
+			{ name: "tailnet-push", run: () => tailnet?.stop() },
 			{ name: "realtime", run: () => realtime.stop() },
 		],
 		afterDrain: [

@@ -29,6 +29,8 @@ import {
 	routerPollTimeoutMs,
 	routerTokens,
 	serviceInfo,
+	tailnetPushEnabled,
+	tailnetSettings,
 	telemetrySettings,
 } from "./env.server";
 import { REQUEST_IDLE_S } from "./request-idle.server";
@@ -198,6 +200,66 @@ describe("PORT_CHECKS", () => {
 	test("ports.check-every-6h: any other value is a configuration error", () => {
 		setEnv({ PORT_CHECKS: "maybe" });
 		expect(() => portChecksEnabled()).toThrow("PORT_CHECKS");
+	});
+});
+
+describe("TAILNET_PUSH", () => {
+	test.each<[string | undefined, string | undefined]>([
+		["production", undefined],
+		["development", undefined],
+		["test", undefined],
+		["production", " "],
+	])(
+		"role.tailnet: with NODE_ENV=%p and TAILNET_PUSH=%p the registry never pushes",
+		(nodeEnv, value) => {
+			setEnv({ NODE_ENV: nodeEnv, TAILNET_PUSH: value });
+			expect(tailnetPushEnabled()).toBe(false);
+		},
+	);
+
+	test.each<[string, boolean]>([
+		["on", true],
+		[" on ", true],
+		["off", false],
+	])("role.tailnet: TAILNET_PUSH=%p gives %p", (value, expected) => {
+		setEnv({ NODE_ENV: "production", TAILNET_PUSH: value });
+		expect(tailnetPushEnabled()).toBe(expected);
+	});
+
+	test("role.tailnet: any other value is a configuration error", () => {
+		setEnv({ TAILNET_PUSH: "yes" });
+		expect(() => tailnetPushEnabled()).toThrow("TAILNET_PUSH");
+	});
+
+	test("role.tailnet: the Headscale settings, the key and base inline or as files, missing ones null", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "wifi-tailnet-"));
+		try {
+			await writeFile(join(dir, "base"), '{"acls":[]}\n');
+			setEnv({
+				HEADSCALE_API_URL: "http://headscale.headscale.svc.cluster.local:8080",
+				HEADSCALE_API_KEY: "hskey-api-abc",
+				HEADSCALE_BASE_POLICY: undefined,
+				HEADSCALE_BASE_POLICY_FILE: join(dir, "base"),
+			});
+			expect(tailnetSettings()).toEqual({
+				apiUrl: "http://headscale.headscale.svc.cluster.local:8080",
+				apiKey: "hskey-api-abc",
+				basePolicy: '{"acls":[]}',
+			});
+			setEnv({
+				HEADSCALE_API_URL: undefined,
+				HEADSCALE_API_KEY: undefined,
+				HEADSCALE_API_KEY_FILE: "/nonexistent/wifi/headscale-key",
+				HEADSCALE_BASE_POLICY_FILE: undefined,
+			});
+			expect(tailnetSettings()).toEqual({
+				apiUrl: null,
+				apiKey: null,
+				basePolicy: null,
+			});
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });
 

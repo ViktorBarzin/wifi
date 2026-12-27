@@ -21,13 +21,16 @@ import {
 	SITE_MANAGES,
 	SITE_MODES,
 	type SiteView,
+	type TailnetStatusView,
 	type ThisDeviceView,
 } from "#/lib/registry";
 import { ROLES } from "#/lib/roles";
 import { appAuth, requireMember } from "./auth.server";
 import { memberChecks } from "./db/schema.server";
 import { pool } from "./db.server";
+import { tailnetPushEnabled } from "./env.server";
 import * as registry from "./registry.server";
+import { readTailnetStatus } from "./tailnet.server";
 import { clientIp } from "./wifi.server";
 
 const role = z.enum(ROLES).nullable();
@@ -200,6 +203,15 @@ export const listKnownDevices = createServerFn({ method: "GET" }).handler(
 	async (): Promise<KnownDeviceView[]> => {
 		await adminActor(getRequest());
 		return registry.listKnownDevices(pool.getDb());
+	},
+);
+
+/** The tailnet push's last outcome (role.tailnet); null while TAILNET_PUSH is off. Admins only. */
+export const getTailnetStatus = createServerFn({ method: "GET" }).handler(
+	async (): Promise<TailnetStatusView | null> => {
+		await adminActor(getRequest());
+		if (!tailnetPushEnabled()) return null;
+		return readTailnetStatus(pool.getDb());
 	},
 );
 

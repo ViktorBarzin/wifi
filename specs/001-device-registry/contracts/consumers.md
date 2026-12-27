@@ -41,17 +41,55 @@ mac	device	owner
 
 ## Headscale policy push
 
-Serves `role.tailnet`.
+Serves `role.tailnet`, `role.same-everywhere`, `device.tailnet-link` and `outcome.role-applies-in-5min`. See research R5.
 
-1. The registry reads the base policy from Vault `secret/headscale` `base_policy`.
-2. It adds:
-   - a `hosts` entry `kd-<name>: <tailnet ip>/32` for each linked node;
-   - one grant per role, from that role's hosts to the role's destinations, taken from the same table the routers get.
+**Inputs**
 
-   The per-user grants in the base policy stay as they are.
-3. It runs Headscale's check, then sets the policy through the API.
-4. If the check or the set fails, the last good policy stays in force, and the registry records a tailnet sync failure and alerts on it.
-5. The registry re-pushes when the base policy in Vault changes.
+- The base policy: Vault `secret/headscale` `base_policy`, which Terraform writes from `stacks/headscale/acl.hujson` as canonical JSON. The app reads it from the env var `HEADSCALE_BASE_POLICY`, through an ExternalSecret that refreshes every 5 minutes and restarts the pod when it changes.
+- The API key: Vault `secret/wifi` `headscale_api_key`, as `HEADSCALE_API_KEY`. It is all-access in Headscale 0.29.9, so it lives nowhere else.
+- `HEADSCALE_API_URL`: `http://headscale.headscale.svc.cluster.local:8080`.
+- `TAILNET_PUSH`: `on` or `off`. Unset means off.
+
+**The policy** (`src/lib/tailnet-policy.ts`)
+
+1. The base policy, unchanged. Its per-user grants are the floor.
+2. A `hosts` entry `kd-<name>: <tailnet IPv4>/32` for each linked Known device that has a role. An unnamed device uses `kd-<device id>`. The base must have no `kd-` host.
+3. For each role, in `ROLES` order, that has at least one such device: one grant per row of `ROLE_GRANTS[role]`, the table the routers get:
+   - `src`: the role's `kd-` aliases, sorted;
+   - `dst`: the row's destination, with `0.0.0.0/0` written as `0.0.0.0/1` and `128.0.0.0/1`, because Headscale refuses `0.0.0.0/0` in grants;
+   - `ip`: `["*"]` for `any`, else one `<proto>:<port>` per port, with a range `a:b` written as `a-b`.
+
+   The grants follow any grants the base has. With none to add, no `grants` key is added. `EVERYONE_GRANTS` are not used on the tailnet.
+4. The text is `JSON.stringify(policy, null, 2)`: the same links give the same bytes.
+
+**The pass**, every 60 s (`src/server/tailnet.server.ts`)
+
+1. List the nodes (`GET /api/v1/node`) and map each node id to its first IPv4. A linked node that is not listed adds nothing, and its id goes to `tailnet_sync.missing_node_ids`.
+2. At most hourly, list the API keys (`GET /api/v1/apikey`) and store the expiry of the key whose prefix matches the first 22 characters of the registry's key.
+3. Build the policy and read the live one (`GET /api/v1/policy`).
+4. If the live policy differs from the built one and from the last policy the registry set, count one drift.
+5. If the live policy differs from the built one, run Headscale's check (`POST /api/v1/policy/check`). On 400, record `refused: <message>` and set nothing. Otherwise set it (`PUT /api/v1/policy`).
+6. Record the time of the pass as in sync.
+
+Any failure (`unauthorized` for 401 or 403, `unreachable`, `headscale <status>`, `not configured: <names>`, `base policy: <reason>`) is recorded in `tailnet_sync.last_error`, and the last good policy stays in force.
+
+**Base tests outrank roles.** Headscale's check runs the base's `tests` block against the whole built policy and refuses all of it on any failure. So a role grant that breaks a base test holds back every device's role and link changes, not only that device's. While the last pass failed, `/admin` shows "The tailnet push failed at ..." with the recorded error, and `HeadscalePolicyPushFailing` fires after 10 minutes. The admin fixes it by changing that device's role or link, or the base test in infra `stacks/headscale/acl.hujson`.
+
+**Metrics**, only while `TAILNET_PUSH` is on
+
+| Metric                                                                          | Alert                                         |
+| ------------------------------------------------------------------------------- | --------------------------------------------- |
+| `wifi_tailnet_policy_last_in_sync_timestamp_seconds`, 0 before the first pass   | `HeadscalePolicyPushStale`: older than 1 h    |
+| `wifi_tailnet_policy_last_push_timestamp_seconds`                               |                                               |
+| `wifi_tailnet_policy_drift_count`                                               | `HeadscalePolicyDrift`: rose in the last hour |
+| `wifi_tailnet_sync_ok`                                                          | `HeadscalePolicyPushFailing`: 0 for 10 min    |
+| `wifi_tailnet_links_missing`                                                    |                                               |
+| `wifi_headscale_api_key_expiry_timestamp_seconds`, 0 when the key is not listed | `HeadscaleApiKeyExpiring`: within 14 days     |
+
+**Undo**
+
+- Turn the push off: `TAILNET_PUSH=off` in infra `stacks/wifi`.
+- Load the base: `vault kv get -field=base_policy secret/headscale | kubectl -n headscale exec -i deploy/headscale -c headscale -- headscale policy set -f /dev/stdin`.
 
 ## Presence (on the routers, not the registry)
 

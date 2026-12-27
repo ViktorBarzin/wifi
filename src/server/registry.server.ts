@@ -65,6 +65,7 @@ import {
 	siteReservations,
 	sites,
 	syncConflicts,
+	tailnetSync,
 	wouldBlock,
 } from "./db/schema.server";
 import type { Db, Tx } from "./db.server";
@@ -1567,7 +1568,8 @@ export interface DeviceFilter {
 
 /**
  * Known devices with their MACs, sightings, reservations, owner,
- * would-block counts and port checks; most recently seen first, never-seen
+ * would-block counts and port checks, and whether the tailnet push last
+ * found their linked node missing; most recently seen first, never-seen
  * last.
  */
 export async function listKnownDevices(
@@ -1667,6 +1669,11 @@ export async function listKnownDevices(
 		.innerJoin(deviceMacs, eq(deviceMacs.mac, openPorts.mac))
 		.where(inDevices)
 		.orderBy(asc(openPorts.mac), asc(openPorts.port));
+	const [tailnet] = await db
+		.select({ missing: tailnetSync.missingNodeIds })
+		.from(tailnetSync)
+		.where(eq(tailnetSync.id, 1));
+	const missingNodes = new Set(tailnet?.missing ?? []);
 
 	const group = <T extends { deviceId: string }>(list: T[]) => {
 		const map = new Map<string, T[]>();
@@ -1698,6 +1705,8 @@ export async function listKnownDevices(
 				? null
 				: { id: d.ownerId, name: ownerName },
 		tailnetNodeId: d.tailnetNodeId,
+		tailnetMissing:
+			d.tailnetNodeId !== null && missingNodes.has(d.tailnetNodeId),
 		lastSite: d.lastSite,
 		lastSeenAt: isoOrNull(d.lastSeenAt),
 		createdAt: iso(d.createdAt),

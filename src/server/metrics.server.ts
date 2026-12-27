@@ -1,14 +1,17 @@
 /**
  * The app's own Prometheus metrics, prefix `wifi_`, on the process registry
  * that /metrics serves. One set per process (processSingleton): the Nitro
- * boot plugin and the routes are two module graphs.
+ * boot plugin and the routes are two module graphs. The tailnet push's
+ * series exist only while TAILNET_PUSH is on, so a pod that never pushes
+ * fires none of its alerts.
  */
 import { getRegistry } from "@viktorbarzin/metrics";
 import { processSingleton } from "@viktorbarzin/runtime";
 import { eq, isNotNull } from "drizzle-orm";
 import client from "prom-client";
-import { sites, syncState } from "./db/schema.server";
+import { sites, syncState, tailnetSync } from "./db/schema.server";
 import { pool } from "./db.server";
+import { tailnetPushEnabled } from "./env.server";
 
 async function lastRouterPoll(): Promise<Date | null> {
 	const [row] = await pool
@@ -27,6 +30,85 @@ async function siteSyncs(): Promise<{ site: string; at: Date }[]> {
 		.from(sites)
 		.where(isNotNull(sites.lastSyncAt));
 	return rows.flatMap((r) => (r.at ? [{ site: r.site, at: r.at }] : []));
+}
+
+type TailnetRow = typeof tailnetSync.$inferSelect;
+
+/** How long one read of the tailnet_sync row serves a scrape's six gauges. */
+const TAILNET_READ_MS = 1000;
+let tailnetRead: { at: number; row: Promise<TailnetRow | undefined> } | null =
+	null;
+
+/** The tailnet push's row, read once per scrape; undefined when the read fails. */
+function tailnetState(): Promise<TailnetRow | undefined> {
+	const now = Date.now();
+	if (tailnetRead === null || now - tailnetRead.at > TAILNET_READ_MS)
+		tailnetRead = {
+			at: now,
+			row: pool
+				.getDb()
+				.select()
+				.from(tailnetSync)
+				.where(eq(tailnetSync.id, 1))
+				.then(([row]) => row)
+				.catch(() => undefined),
+		};
+	return tailnetRead.row;
+}
+
+const seconds = (at: Date | null) => (at ? at.getTime() / 1000 : 0);
+
+/**
+ * The tailnet push's gauges (role.tailnet), read from `tailnet_sync`. A
+ * failed read keeps the last values; the scrape still answers.
+ */
+function tailnetGauges(registers: client.Registry[]) {
+	const gauge = (
+		name: string,
+		help: string,
+		value: (row: TailnetRow) => number,
+	) =>
+		new client.Gauge({
+			name,
+			help,
+			registers,
+			async collect() {
+				const row = await tailnetState();
+				if (row) this.set(value(row));
+			},
+		});
+	return {
+		lastInSync: gauge(
+			"wifi_tailnet_policy_last_in_sync_timestamp_seconds",
+			"Unix time of the last pass that left Headscale's live policy equal to the one built; 0 before the first. HeadscalePolicyPushStale.",
+			(r) => seconds(r.lastInSyncAt),
+		),
+		lastPush: gauge(
+			"wifi_tailnet_policy_last_push_timestamp_seconds",
+			"Unix time the registry last set the tailnet policy; 0 before the first.",
+			(r) => seconds(r.lastPushedAt),
+		),
+		drift: gauge(
+			"wifi_tailnet_policy_drift_count",
+			"Live tailnet policies that were neither the one built nor the one last set: writes outside the registry, each put back. HeadscalePolicyDrift.",
+			(r) => r.driftCount,
+		),
+		ok: gauge(
+			"wifi_tailnet_sync_ok",
+			"1 when the last tailnet push pass succeeded, 0 when it recorded an error.",
+			(r) => (r.lastError === null ? 1 : 0),
+		),
+		missing: gauge(
+			"wifi_tailnet_links_missing",
+			"Linked tailnet nodes that Headscale no longer lists (device.tailnet-link).",
+			(r) => r.missingNodeIds.length,
+		),
+		keyExpiry: gauge(
+			"wifi_headscale_api_key_expiry_timestamp_seconds",
+			"Unix time the registry's Headscale API key expires; 0 when Headscale does not list it or before the first look. HeadscaleApiKeyExpiring.",
+			(r) => seconds(r.apiKeyExpiresAt),
+		),
+	};
 }
 
 export function wifiMetrics() {
@@ -62,6 +144,7 @@ export function wifiMetrics() {
 						this.set({ site }, at.getTime() / 1000);
 				},
 			}),
+			tailnet: tailnetPushEnabled() ? tailnetGauges(registers) : null,
 		};
 	});
 }

@@ -83,6 +83,19 @@ export interface PortCheckView {
 	open: OpenPortView[];
 }
 
+/**
+ * The tailnet push's last outcome (role.tailnet), for the admin page. One
+ * refused or failed push stops every role and link change from reaching the
+ * tailnet, so admins see it, not only the alert.
+ */
+export interface TailnetStatusView {
+	/** Why the last pass failed (`refused: <Headscale's reason>`, `unauthorized`, ...); null when it succeeded. */
+	lastError: string | null;
+	lastErrorAt: string | null;
+	/** The last pass that left the live policy equal to the one built; null before the first. */
+	lastInSyncAt: string | null;
+}
+
 /** One Known device with everything the registry holds about it. */
 export interface KnownDeviceView {
 	id: string;
@@ -90,6 +103,8 @@ export interface KnownDeviceView {
 	role: Role | null;
 	owner: PersonRef | null;
 	tailnetNodeId: number | null;
+	/** The linked node is not in Headscale's node list at the tailnet push's last look (device.tailnet-link). */
+	tailnetMissing: boolean;
 	lastSite: string | null;
 	lastSeenAt: string | null;
 	createdAt: string;

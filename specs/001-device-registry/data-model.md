@@ -30,15 +30,15 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 
 ### `known_devices`
 
-| Column                                   | Type                                            | Rules                                                                       |
-| ---------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `id`                                     | uuid PK                                         |                                                                             |
-| `name`                                   | text unique null                                | lower-case DNS label (`name.unique`)                                        |
-| `owner_id`                               | uuid null → `people` on delete set null         |                                                                             |
-| `role`                                   | enum null                                       | `role.fixed-list`; null = guest                                             |
-| `tailnet_node_id`                        | bigint unique null                              | Headscale node id (`device.tailnet-link`); flagged when the node disappears |
-| `last_site`                              | text null → `sites`, `last_seen_at` timestamptz | derived on each sighting (`device.last-seen-site`)                          |
-| `created_at`, `updated_at`, `updated_by` |                                                 |                                                                             |
+| Column                                   | Type                                            | Rules                                                                                                                        |
+| ---------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                     | uuid PK                                         |                                                                                                                              |
+| `name`                                   | text unique null                                | lower-case DNS label (`name.unique`)                                                                                         |
+| `owner_id`                               | uuid null → `people` on delete set null         |                                                                                                                              |
+| `role`                                   | enum null                                       | `role.fixed-list`; null = guest                                                                                              |
+| `tailnet_node_id`                        | bigint unique null                              | Headscale node id (`device.tailnet-link`); flagged when Headscale no longer lists the node (`tailnet_sync.missing_node_ids`) |
+| `last_site`                              | text null → `sites`, `last_seen_at` timestamptz | derived on each sighting (`device.last-seen-site`)                                                                           |
+| `created_at`, `updated_at`, `updated_by` |                                                 |                                                                                                                              |
 
 Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reservations` row exists, and `last_seen_at < now() - 30 days` (`retention.unnamed-30-days`).
 
@@ -94,11 +94,25 @@ Rows stay one per MAC. Two MACs of one device may share an address: a router sec
 
 `name` PK. Names the registry never gives out (`wpad`, `localhost`, `isatap`, `router`, `gateway` and the infra host names phpipam-import publishes), next to the live Technitium check (`name.unique`). Migration 0007 seeds the list; an admin edits it.
 
+### `tailnet_sync`
+
+One row, `id` = 1 (CHECK), seeded by migration 0010: the tailnet push's state (`role.tailnet`).
+
+| Column                        | Type                        | Notes                                                                                                                                 |
+| ----------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `last_pushed_sha`             | text null                   | SHA-256 hex of the policy text the registry last set; null before the first push, so the first push over the seeded base is not drift |
+| `last_pushed_at`              | timestamptz null            |                                                                                                                                       |
+| `last_in_sync_at`             | timestamptz null            | the last pass that left the live policy equal to the built one                                                                        |
+| `last_error`, `last_error_at` | text null, timestamptz null | the last failure; a good pass clears `last_error` and keeps `last_error_at`                                                           |
+| `drift_count`                 | bigint, default 0           | live policies that were neither the built one nor the last one set                                                                    |
+| `missing_node_ids`            | bigint[], default `{}`      | linked node ids Headscale no longer lists (`device.tailnet-link`); the admin list flags them                                          |
+| `api_key_expires_at`          | timestamptz null            | the registry key's expiry, read at most hourly                                                                                        |
+
 ## State changes
 
 - **New MAC sighted** (main LAN, not owned) → new `known_devices` row + `device_macs` row → suggestion pass.
 - **A named device's MAC sighted at a site where that MAC has no reservation** (or the device just named, for each MAC and site in its sightings) → reserve the MAC's current address there if it is outside the pool and no other MAC holds it, else a free address outside the pool → `site_reservations` (`reservation.auto-for-named`); bump that site's `version`.
-- **Role / name / reservation change** → bump the affected sites' `version` and NOTIFY inside the same transaction (constitution: "A role write and its notice are one transaction"). A role change also marks the tailnet policy dirty.
+- **Role / name / reservation change** → bump the affected sites' `version` and NOTIFY inside the same transaction (constitution: "A role write and its notice are one transaction"). The tailnet needs no notice: every 60 s the push builds the policy from the current roles and links, compares it with Headscale's live one, and sets it when they differ (`tailnet_sync`).
 - **Merge(a → b)** → move `a`'s MACs (with their reservations, which are per MAC) and sightings to `b`. The chosen name and owner go on `b`; the role is the admin's choice, or for a non-admin the shared role or none (`merge.no-role-gain`). Delete `a`, bump every site, so each presence site drops `a`'s tracker (`merge.keeps-history`, `presence.follows-merge`).
 - **Router report** → if it drops more than 5 or 20% of `last_router_set`, store a `sync_conflicts` row of kind `mass_delete` and import nothing (`sync.no-mass-delete`).
 - **Site switched from observe to manage** → set `last_router_set` to the registry's reservations there, one entry per address with its MACs and the device's name. The router's next report imports every edit made on the router since, deletes included; at a site with no reservations yet that is every main-LAN section (`migrate.router-reservations`).
