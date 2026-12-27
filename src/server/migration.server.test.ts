@@ -279,26 +279,81 @@ describe.skipIf(!adminUrl)("registry migrations", () => {
 		).toBe(true);
 	});
 
-	test("reservation.one-per-mac-per-site: one reservation per MAC per site, one MAC per address", async () => {
+	test("reservation.one-per-mac-per-site: migration 0009 gives each existing reservation its MAC's device", async () => {
+		const phone = await deviceOf(MAC.phone);
+		const rows: { device_id: string }[] =
+			await sql`select device_id from site_reservations where mac = ${MAC.phone}::macaddr`;
+		expect(rows).toEqual([{ device_id: phone?.id ?? "" }]);
+	});
+
+	test("reservation.one-per-mac-per-site: one reservation per MAC per site, each address at most one Known device", async () => {
+		const phone = await deviceOf(MAC.phone);
+		const plug = await deviceOf(MAC.plug);
+		if (!phone || !plug) throw new Error("fixtures missing");
 		// A second London reservation for the same MAC.
 		expect(
 			await fails(
-				sql`insert into site_reservations (mac, site, ip, source)
-				values (${MAC.phone}::macaddr, 'london', '192.168.8.21', 'registry')`,
+				sql`insert into site_reservations (mac, site, ip, source, device_id)
+				values (${MAC.phone}::macaddr, 'london', '192.168.8.21', 'registry', ${phone.id})`,
 			),
 		).toBe(true);
-		// Another MAC on the same London address.
+		// Another device's MAC on the same London address.
 		expect(
 			await fails(
-				sql`insert into site_reservations (mac, site, ip, source)
-				values (${MAC.plug}::macaddr, 'london', '192.168.8.20', 'registry')`,
+				sql`insert into site_reservations (mac, site, ip, source, device_id)
+				values (${MAC.plug}::macaddr, 'london', '192.168.8.20', 'registry', ${plug.id})`,
 			),
 		).toBe(true);
+		// A row naming a device that does not own its MAC.
+		expect(
+			await fails(
+				sql`insert into site_reservations (mac, site, ip, source, device_id)
+				values (${MAC.plug}::macaddr, 'london', '192.168.8.30', 'registry', ${phone.id})`,
+			),
+		).toBe(true);
+		// A second MAC of the same device on the same address: one router
+		// section with two MACs.
+		await sql`insert into site_reservations (mac, site, ip, source, device_id)
+			values (${MAC.extraMac}::macaddr, 'london', '192.168.8.20', 'router', ${phone.id})`;
 		// The same address at another site, and two pending (null) reservations, are fine.
-		await sql`insert into site_reservations (mac, site, ip, source) values
-			(${MAC.plug}::macaddr, 'sofia', '192.168.8.20', 'router'),
-			(${MAC.unnamed}::macaddr, 'london', null, 'registry'),
-			(${MAC.roleOnly}::macaddr, 'london', null, 'registry')`;
+		await sql`insert into site_reservations (mac, site, ip, source, device_id) values
+			(${MAC.plug}::macaddr, 'sofia', '192.168.8.20', 'router', ${plug.id}),
+			(${MAC.unnamed}::macaddr, 'london', null, 'registry', (select device_id from device_macs where mac = ${MAC.unnamed}::macaddr)),
+			(${MAC.roleOnly}::macaddr, 'london', null, 'registry', (select device_id from device_macs where mac = ${MAC.roleOnly}::macaddr))`;
+	});
+
+	test("reservation.one-per-mac-per-site: an insert without a device, as the previous image writes it, gets its MAC's device", async () => {
+		const [device]: { id: string }[] =
+			await sql`insert into known_devices (name) values (null) returning id`;
+		if (!device) throw new Error("insert returned nothing");
+		await sql`insert into device_macs (mac, device_id) values ('aa:00:00:00:00:0b', ${device.id})`;
+		await sql`insert into site_reservations (mac, site, ip, source)
+			values ('aa:00:00:00:00:0b', 'london', '192.168.8.31', 'registry')`;
+		const rows: { device_id: string }[] =
+			await sql`select device_id from site_reservations where mac = 'aa:00:00:00:00:0b'`;
+		expect(rows).toEqual([{ device_id: device.id }]);
+	});
+
+	test("merge.keeps-history: moving a MAC to another device carries its reservations", async () => {
+		const [source]: { id: string }[] =
+			await sql`insert into known_devices (name) values (null) returning id`;
+		const [target]: { id: string }[] =
+			await sql`insert into known_devices (name) values (null) returning id`;
+		if (!source || !target) throw new Error("insert returned nothing");
+		await sql`insert into device_macs (mac, device_id) values
+			('aa:00:00:00:00:0c', ${source.id}), ('aa:00:00:00:00:0d', ${target.id})`;
+		await sql`insert into site_reservations (mac, site, ip, source, device_id) values
+			('aa:00:00:00:00:0c', 'sofia', '192.168.1.40', 'router', ${source.id}),
+			('aa:00:00:00:00:0d', 'sofia', '192.168.1.41', 'router', ${target.id})`;
+		await sql`update device_macs set device_id = ${target.id} where device_id = ${source.id}`;
+		await sql`delete from known_devices where id = ${source.id}`;
+		const rows: { mac: string; device_id: string }[] = await sql`
+			select mac::text as mac, device_id from site_reservations
+			where mac in ('aa:00:00:00:00:0c', 'aa:00:00:00:00:0d') order by mac`;
+		expect(rows).toEqual([
+			{ mac: "aa:00:00:00:00:0c", device_id: target.id },
+			{ mac: "aa:00:00:00:00:0d", device_id: target.id },
+		]);
 	});
 
 	test("device.one-record-many-macs: deleting a device removes its MACs, sightings and reservations", async () => {

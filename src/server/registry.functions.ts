@@ -370,12 +370,16 @@ export const dismissConflict = createServerFn({ method: "POST" })
 // ------------------------------------------------------------------ sites
 
 /**
- * The sites whose router agent applies reservations and role rules. Phase 1
- * (spec "Delivery is phased") manages London only; Sofia's agent observes
- * whatever the registry says, so marking it managed would make the registry
+ * The sites whose router agent applies reservations and role rules. London
+ * since phase 1; Sofia since phase 2 step 2, whose agent applies a managed
+ * body in log mode and imports the router's reservations on its first
+ * managed report. Marking any other site managed would make the registry
  * reserve and publish addresses its router never applies (site.observe-only).
  */
-const SITES_WITH_MANAGING_AGENT: ReadonlySet<string> = new Set(["london"]);
+const SITES_WITH_MANAGING_AGENT: ReadonlySet<string> = new Set([
+	"london",
+	"sofia",
+]);
 
 export interface SiteRow extends SiteView {
 	/** Its agent can apply what a managed site gets; otherwise only `observe` is offered. */

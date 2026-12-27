@@ -13,6 +13,7 @@ import {
 	boolean,
 	check,
 	cidr,
+	foreignKey,
 	index,
 	inet,
 	integer,
@@ -196,7 +197,11 @@ export const deviceMacs = pgTable(
 		/** The MAC-rewriting extender that made it (device.extender-mac). */
 		extender: text("extender"),
 	},
-	(table) => [index("device_macs_device_id_idx").on(table.deviceId)],
+	(table) => [
+		index("device_macs_device_id_idx").on(table.deviceId),
+		/** The target of site_reservations' (mac, device_id) key. */
+		unique("device_macs_mac_device_id_key").on(table.mac, table.deviceId),
+	],
 );
 
 /** One MAC at one site (device.sightings). */
@@ -217,7 +222,15 @@ export const sightings = pgTable(
 	(table) => [primaryKey({ columns: [table.mac, table.site] })],
 );
 
-/** The fixed address one MAC gets at one site (reservation.one-per-mac-per-site). */
+/**
+ * The fixed address one MAC gets at one site (reservation.one-per-mac-per-site).
+ * Each address belongs to at most one Known device: two MACs of one device
+ * may share it (one router section with two MACs). Migration 0009 enforces
+ * that with an exclusion constraint drizzle cannot express,
+ * `site_reservations_site_ip_device_excl`: EXCLUDE USING gist (site WITH =,
+ * ip WITH =, device_id WITH <>), checked at commit so a merge can move a
+ * device's two MACs on one address.
+ */
 export const siteReservations = pgTable(
 	"site_reservations",
 	{
@@ -230,10 +243,18 @@ export const siteReservations = pgTable(
 		/** Null: pending, no free address yet (reservation.pending-when-full). */
 		ip: inet("ip"),
 		source: reservationSource("source").notNull(),
+		/** The device owning `mac`; follows it through a merge (on update cascade). */
+		deviceId: uuid("device_id").notNull(),
 	},
 	(table) => [
 		primaryKey({ columns: [table.mac, table.site] }),
-		unique("site_reservations_site_ip_key").on(table.site, table.ip),
+		foreignKey({
+			name: "site_reservations_mac_device_id_fk",
+			columns: [table.mac, table.deviceId],
+			foreignColumns: [deviceMacs.mac, deviceMacs.deviceId],
+		})
+			.onUpdate("cascade")
+			.onDelete("cascade"),
 	],
 );
 

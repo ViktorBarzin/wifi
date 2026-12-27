@@ -366,7 +366,7 @@ test("sync.site-status: the sites page shows each router's last sync and flags o
 	);
 });
 
-test("role.site-mode: an admin switches Sofia to enforce, London keeps its own settings, and Sofia cannot be managed while its agent only observes", async ({
+test("role.site-mode: an admin switches Sofia to enforce, London keeps its own settings, and Sofia can be managed now its agent applies a managed body", async ({
 	browser,
 }) => {
 	await addUser("moder@example.com", [app.adminsGroup]);
@@ -375,17 +375,23 @@ test("role.site-mode: an admin switches Sofia to enforce, London keeps its own s
 	await expect(page.getByLabel("Mode of sofia")).toHaveValue("log");
 	await expect(page.getByLabel("Mode of london")).toHaveValue("enforce");
 	await expect(page.getByLabel("Management of sofia")).toHaveValue("observe");
-	// site.observe-only: Sofia's agent writes nothing in phase 1, so the
-	// registry must not reserve addresses it would never apply.
+	// site.observe-only, phase 2 step 2: Sofia's agent applies reservations
+	// and log-mode rules, so the switch offers manage for both sites.
 	await expect(
 		page.getByLabel("Management of sofia").locator('option[value="manage"]'),
-	).toBeDisabled();
-	await expect(page.locator('[data-site="sofia"]')).toContainText(
+	).toBeEnabled();
+	await expect(page.locator('[data-site="sofia"]')).not.toContainText(
 		"its router only observes",
 	);
 	await expect(
 		page.getByLabel("Management of london").locator('option[value="manage"]'),
 	).toBeEnabled();
+	await page.getByLabel("Management of sofia").selectOption("manage");
+	await expect(page.getByLabel("Management of sofia")).toHaveValue("manage");
+	await page.reload();
+	await expect(page.getByLabel("Management of sofia")).toHaveValue("manage");
+	await page.getByLabel("Management of sofia").selectOption("observe");
+	await expect(page.getByLabel("Management of sofia")).toHaveValue("observe");
 	await page.getByLabel("Mode of london").selectOption("log");
 	await expect(page.getByLabel("Mode of london")).toHaveValue("log");
 	await page.getByLabel("Mode of sofia").selectOption("enforce");

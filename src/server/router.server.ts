@@ -17,11 +17,11 @@ import {
 	knownDevices,
 	people,
 	type SiteRow,
-	siteReservations,
 	sites,
 } from "./db/schema.server";
 import type { Db, Tx } from "./db.server";
 import { realtime } from "./realtime.server";
+import { reservedHosts } from "./registry.server";
 import { setHash, storedHosts } from "./report.server";
 import {
 	listRoles,
@@ -219,23 +219,16 @@ async function devLines(db: Db | Tx): Promise<string[]> {
 		.map((r) => `dev ${r.mac} ${r.role}`);
 }
 
-/** `host <mac> <ip> <name|->`: every reservation at the site that has an address. */
+/**
+ * `host <mac>[,<mac>...] <ip> <name|->`: every reservation at the site that
+ * has an address, one line per address with its MACs sorted, so a device's
+ * two MACs on one address stay one router section (an address belongs to
+ * one device: migration 0009). Lines sorted by their first MAC.
+ */
 async function hostLines(db: Db | Tx, siteId: string): Promise<string[]> {
-	const rows = await db
-		.select({
-			mac: siteReservations.mac,
-			ip: sql<string>`host(${siteReservations.ip})`,
-			name: knownDevices.name,
-		})
-		.from(siteReservations)
-		.innerJoin(deviceMacs, eq(deviceMacs.mac, siteReservations.mac))
-		.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
-		.where(
-			and(eq(siteReservations.site, siteId), isNotNull(siteReservations.ip)),
-		);
-	return rows
-		.sort((a, b) => byteOrder(a.mac, b.mac))
-		.map((r) => `host ${r.mac} ${r.ip} ${r.name ?? "-"}`);
+	return (await reservedHosts(db, siteId))
+		.sort((a, b) => byteOrder(a.macs[0] ?? "", b.macs[0] ?? ""))
+		.map((h) => `host ${h.macs.join(",")} ${h.ip} ${h.name ?? "-"}`);
 }
 
 /**
@@ -282,7 +275,8 @@ async function ownLines(db: Db | Tx): Promise<string[]> {
  * and its set matches, else the whole body: `version`, `mode`, `set ok|needed`;
  * at a managed site the `all`, `role`, `dev` and `host` lines; at a presence
  * site the `own` lines. An observed site gets no rules and no reservations
- * (site.observe-only). `since=0` is a router with no state, which always
+ * (site.observe-only); a body with no `all` line is how its agent knows to
+ * apply nothing. `since=0` is a router with no state, which always
  * gets the whole body. A poll whose `since` is the site's current version
  * stamps the site's last sync (sync.site-status); a router stuck behind
  * never does.

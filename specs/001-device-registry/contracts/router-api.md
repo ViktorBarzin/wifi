@@ -29,15 +29,17 @@ set ok|needed
 all <dst-cidr> <proto>/<ports>|any              # every device on the main LAN reaches this (role.everyone-reaches)
 role <role> <dst-cidr> <proto>/<ports>|any      # one line per grant, the same at every site; every role in ROLES has at least one
 dev <mac> <role>                                # one line per MAC of every device with a role, whatever site it was seen at
-host <mac> <ip> <name|->                        # one line per registry reservation with an address at this site, per MAC
+host <mac>[,<mac>...] <ip> <name|->             # one line per reserved address at this site: its MACs (one device), sorted
 own <device-id> <name|-> <owner> <mac>[,<mac>...]   # presence sites only: owned devices and their MACs
 ```
 
-- The lines come in that order: `all`, then `role` in `ROLES` order, then `dev`, `host` and `own`, each sorted by MAC (`own` by device id).
+- The lines come in that order: `all`, then `role` in `ROLES` order, then `dev`, `host` and `own`, each sorted by MAC (`host` by its first MAC, `own` by device id).
 - `<ports>` uses iptables multiport syntax (`443`, `19532,8554,8080,5432`); `any` alone means every protocol and port.
 - `<owner>` is `people.name` with each run of whitespace (and any `"` or `\`) replaced by `_`.
 
-An **observed** site (`site.observe-only`) gets only `version`, `mode`, `set` and, at a presence site, the `own` lines: no `all`, `role`, `dev` or `host`.
+An **observed** site (`site.observe-only`) gets only `version`, `mode`, `set` and, at a presence site, the `own` lines: no `all`, `role`, `dev` or `host`. A managed body always has `all` lines, so a body with none is observed: the agent applies no rules and no reservations, whatever its own configuration says.
+
+A `host` line's name `-` (a device with no name) leaves the router section's name as it is.
 
 `unchanged <N>` replaces the whole body when `since` equals the version and the set matches.
 
@@ -46,7 +48,7 @@ The server sends no `flush` lines. The agent flushes the conntrack entries of ev
 What the agent does with it:
 
 1. Writes the `all`, `role` and `dev` lines to its state file. The firewall include rebuilds the rules from that file on every firewall reload (research R1).
-2. Applies the `host` lines by editing the section that already holds each MAC, then runs `dnsmasq --test` before reloading, and rolls back if the test fails (R3).
+2. Applies the `host` lines by editing the section that already holds any of a line's MACs, so the section holds exactly that line's MACs, address and name; then runs `dnsmasq --test` before reloading, and rolls back if the test fails (R3). It refuses a body that lists one MAC or one address twice.
 3. Publishes `own` devices as MQTT trackers on the router's broker (R6).
 4. Flushes the conntrack entries of each MAC whose role changed.
 
@@ -93,11 +95,11 @@ What the server does, in one transaction:
 - records each `error dhcp-test` as a `dhcp_test_failed` conflict (`sync.never-breaks-dhcp`);
 - keeps the host set (main-LAN lines only) as the site's `last_router_set`, except:
   - `hosts-unreadable`, or a set that drops more than 5 MACs or more than 20% of the MACs in `last_router_set`, is held as one `mass_delete` conflict, and `last_router_set` stays (`sync.no-mass-delete`). An admin confirms the new set by dismissing that conflict; the next report with the same set is then kept. At a managed site a MAC counts as dropped only while the registry still reserves an address for it there: the agent removes the sections of reservations the registry cleared or deleted, and those are no mass delete.
-  - at a managed site, a MAC the router moved since `last_router_set` to an address other than its registry reservation is recorded as an `overwritten` conflict: the registry wins, and the agent rewrites it on its next apply (`sync.registry-wins-ties`). A router that has not yet applied a registry change is no conflict.
+  - at a managed site, it imports what the router changed since `last_router_set`, per MAC (`sync.every-site`, R3). A MAC added, moved or deleted on the router while the registry kept its reservation is imported, with no pool or lease check; unknown MACs of a section join the device of its known MACs, or make one new unnamed device. An address another device holds, or a section with MACs of two devices, is a `refused` conflict (`sync.reject-clash`, `merge.never-automatic`). A change on both sides keeps the registry's and is an `overwritten` conflict; the agent rewrites the router on its next apply (`sync.registry-wins-ties`). A router that has not yet applied a registry change is no conflict and imports nothing. A section's name becomes the name of a device that has none under `sync.import-names`. Switching a site from observe to manage sets `last_router_set` to the set the registry reserves there, one entry per address: the next report imports every router edit made since, deletes included, and at a site with no reservations yet every main-LAN section (`migrate.router-reservations`). Any change bumps the site's version.
 
 A report does not stamp the site's last sync; only a current poll does. The site row is read without a lock and written once, at the end, so a report locks device rows before the site row, in the same order as registry writes. The pool is stored at that end too: a report's own sightings see the pool of the report before it.
 
-The same open conflict is recorded once, however many reports repeat it. Phase 1 imports no router-only reservation; that is two-way sync in phase 2. At most once an hour, the report path also expires unnamed devices (`retention.unnamed-30-days`).
+The same open conflict is recorded once, however many reports repeat it. At most once an hour, the report path also expires unnamed devices (`retention.unnamed-30-days`).
 
 It answers `ok <version>`.
 

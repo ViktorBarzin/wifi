@@ -932,3 +932,143 @@ describe.skipIf(!adminUrl)("Retention, counts, conflicts and sites", () => {
 		expect(after.sofia).toBe(before.sofia);
 	});
 });
+
+describe.skipIf(!adminUrl)("Two MACs on one address (Sofia log)", () => {
+	beforeAll(async () => {
+		if (!adminUrl) return;
+		// A managed site of its own: the pool is .100 to .199.
+		await database.client`insert into sites (id, lan_cidr, manage, mode, pool_start, pool_end)
+			values ('pair', '10.96.0.0/24', 'manage', 'log', '10.96.0.100', '10.96.0.199'),
+			       ('flip', '10.95.0.0/24', 'observe', 'log', null, null)`;
+	});
+
+	test("reservation.auto-for-named: a named device's new MAC seen at its sibling's reserved address joins that reservation", async () => {
+		const id = await sightAt("pair", "d7:51:00:00:00:01", "10.96.0.20");
+		await setName(db(), id, "pair-extender", ADMIN);
+		await database.client`insert into device_macs (mac, device_id) values ('d7:51:00:00:00:02', ${id})`;
+		await sightAt("pair", "d7:51:00:00:00:02", "10.96.0.20", after(1));
+		const reserved = (await deviceView(id)).reservations;
+		expect(reserved.map((r) => [r.mac, r.ip])).toEqual([
+			["d7:51:00:00:00:01", "10.96.0.20"],
+			["d7:51:00:00:00:02", "10.96.0.20"],
+		]);
+	});
+
+	test("reservation.one-per-mac-per-site: an address another device holds or leases is refused; one a MAC of the same device holds or leases is not", async () => {
+		const id = await deviceIdOf("d7:51:00:00:00:01");
+		const now = new Date();
+		await database.client`insert into device_macs (mac, device_id) values ('d7:51:00:00:00:03', ${id})`;
+		// A sibling MAC leased .21 just now.
+		await recordSighting(db(), "pair", {
+			mac: "d7:51:00:00:00:03",
+			ip: "10.96.0.21",
+			hostname: null,
+			at: now,
+		});
+		await setReservation(db(), "d7:51:00:00:00:03", "pair", null, ADMIN);
+		await setReservation(
+			db(),
+			"d7:51:00:00:00:02",
+			"pair",
+			"10.96.0.21",
+			ADMIN,
+		);
+		await setReservation(
+			db(),
+			"d7:51:00:00:00:03",
+			"pair",
+			"10.96.0.21",
+			ADMIN,
+		);
+		expect(
+			(await deviceView(id)).reservations.map((r) => [r.mac, r.ip]),
+		).toEqual([
+			["d7:51:00:00:00:01", "10.96.0.20"],
+			["d7:51:00:00:00:02", "10.96.0.21"],
+			["d7:51:00:00:00:03", "10.96.0.21"],
+		]);
+		// Another device: its MAC may not take .20 (reserved) or .22 (leased).
+		const other = await sightAt("pair", "d7:51:00:00:00:04", "10.96.0.150");
+		await setName(db(), other, "pair-lamp", ADMIN);
+		await recordSighting(db(), "pair", {
+			mac: "d7:51:00:00:00:05",
+			ip: "10.96.0.22",
+			hostname: null,
+			at: now,
+		});
+		for (const ip of ["10.96.0.20", "10.96.0.21", "10.96.0.22"])
+			await expect(
+				setReservation(db(), "d7:51:00:00:00:04", "pair", ip, ADMIN),
+			).rejects.toMatchObject({ status: 409 });
+	});
+
+	test("migrate.router-reservations: switching a site from observe to manage sets its last router set to what the registry reserves there, so its next report imports every router edit since", async () => {
+		await database.client`update sites set last_router_set = '[{"macs":["c1:00:00:00:00:09"],"ip":"10.95.0.9","name":null}]'::jsonb where id = 'flip'`;
+		const before = (await versions()).flip ?? 0;
+		await setSiteManage(db(), "flip", "manage", ADMIN);
+		const [site] = await database.client`
+			select last_router_set, manage::text as manage from sites where id = 'flip'`;
+		// No reservation there yet: the first managed report imports every section.
+		expect(site).toEqual({ last_router_set: [], manage: "manage" });
+		expect((await versions()).flip).toBe(before + 1);
+		// A site the registry already holds reservations for, switched back
+		// and forth: one line per reserved address, its MACs together.
+		await setSiteManage(db(), "flip", "observe", ADMIN);
+		const [tv]: { id: string }[] =
+			await database.client`insert into known_devices (name) values ('flip-tv') returning id`;
+		const [cam]: { id: string }[] =
+			await database.client`insert into known_devices (name) values (null) returning id`;
+		if (!tv || !cam) throw new Error("insert returned nothing");
+		await database.client`insert into device_macs (mac, device_id) values
+			('c1:00:00:00:00:0b', ${tv.id}), ('c1:00:00:00:00:0a', ${tv.id}),
+			('c1:00:00:00:00:0c', ${cam.id})`;
+		await database.client`insert into site_reservations (mac, site, ip, source, device_id) values
+			('c1:00:00:00:00:0b', 'flip', '10.95.0.19', 'router', ${tv.id}),
+			('c1:00:00:00:00:0a', 'flip', '10.95.0.19', 'router', ${tv.id}),
+			('c1:00:00:00:00:0c', 'flip', '10.95.0.20', 'router', ${cam.id})`;
+		await setSiteManage(db(), "flip", "manage", ADMIN);
+		const [again] = await database.client`
+			select last_router_set from sites where id = 'flip'`;
+		expect(again?.last_router_set).toEqual([
+			{
+				macs: ["c1:00:00:00:00:0a", "c1:00:00:00:00:0b"],
+				ip: "10.95.0.19",
+				name: "flip-tv",
+			},
+			{ macs: ["c1:00:00:00:00:0c"], ip: "10.95.0.20", name: null },
+		]);
+		// Back to observe keeps whatever set the router reports from then on.
+		await database.client`update sites set last_router_set = '[]'::jsonb where id = 'flip'`;
+		await setSiteManage(db(), "flip", "observe", ADMIN);
+		const [back] = await database.client`
+			select last_router_set from sites where id = 'flip'`;
+		expect(back?.last_router_set).toEqual([]);
+	});
+
+	test("merge.keeps-history: merging a device whose two MACs share one reserved address moves both to the target", async () => {
+		const [source]: { id: string }[] =
+			await database.client`insert into known_devices (name) values (null) returning id`;
+		if (!source) throw new Error("insert returned nothing");
+		await database.client`insert into device_macs (mac, device_id) values
+			('d7:52:00:00:00:01', ${source.id}), ('d7:52:00:00:00:02', ${source.id})`;
+		await database.client`insert into site_reservations (mac, site, ip, source, device_id) values
+			('d7:52:00:00:00:01', 'pair', '10.96.0.30', 'router', ${source.id}),
+			('d7:52:00:00:00:02', 'pair', '10.96.0.30', 'router', ${source.id})`;
+		const target = await sightAt("pair", "d7:52:00:00:00:03", "10.96.0.31");
+		await setName(db(), target, "pair-laptop", ADMIN);
+		await merge(
+			db(),
+			source.id,
+			target,
+			{ name: "pair-laptop", ownerId: null },
+			ADMIN,
+		);
+		expect(
+			(await deviceView(target)).reservations.map((r) => [r.mac, r.ip]),
+		).toEqual([
+			["d7:52:00:00:00:01", "10.96.0.30"],
+			["d7:52:00:00:00:02", "10.96.0.30"],
+			["d7:52:00:00:00:03", "10.96.0.31"],
+		]);
+	});
+});

@@ -410,7 +410,10 @@ async function pickAddress(
 /**
  * Give a named device's MAC a reservation at a managed site where it has
  * none, or fill a pending one. Observed sites and unnamed devices get none
- * (site.observe-only, reservation.unnamed-dynamic). True when a row changed.
+ * (site.observe-only, reservation.unnamed-dynamic). A MAC using an address
+ * another MAC of the same device has reserved there joins that reservation,
+ * as one router section with two MACs (a MAC-rewriting extender). True when
+ * a row changed.
  */
 async function reserveIfNamed(
 	tx: Tx,
@@ -432,11 +435,26 @@ async function reserveIfNamed(
 			and(eq(siteReservations.mac, mac), eq(siteReservations.site, site.id)),
 		);
 	if (existing && existing.ip !== null) return false;
-	const ip = await pickAddress(tx, site, mac, current);
+	const sibling =
+		current === null
+			? undefined
+			: (
+					await tx
+						.select({ mac: siteReservations.mac })
+						.from(siteReservations)
+						.where(
+							and(
+								eq(siteReservations.site, site.id),
+								eq(siteReservations.deviceId, deviceId),
+								sql`${siteReservations.ip} = ${current}::inet`,
+							),
+						)
+				)[0];
+	const ip = sibling ? current : await pickAddress(tx, site, mac, current);
 	if (!existing) {
 		await tx
 			.insert(siteReservations)
-			.values({ mac, site: site.id, ip, source: "registry" });
+			.values({ mac, site: site.id, ip, source: "registry", deviceId });
 		return true;
 	}
 	if (ip === null) return false;
@@ -474,8 +492,9 @@ async function reserveSighted(tx: Tx, deviceId: string): Promise<void> {
 
 /**
  * Set or clear one MAC's reservation at a managed site. An address outside
- * the main LAN or inside the pool is a 422; one another MAC holds or leased
- * in the last 24 h, or an observed site, is a 409.
+ * the main LAN or inside the pool is a 422; one another device holds or
+ * leased in the last 24 h, or an observed site, is a 409. Another MAC of the
+ * same device may share the address (reservation.one-per-mac-per-site).
  */
 export async function setReservation(
 	db: Conn,
@@ -526,18 +545,19 @@ export async function setReservation(
 				and(
 					eq(siteReservations.site, site.id),
 					sql`${siteReservations.ip} = ${ip}::inet`,
-					ne(siteReservations.mac, mac),
+					ne(siteReservations.deviceId, owned.deviceId),
 				),
 			);
 		const cutoff = new Date(Date.now() - LEASE_HELD_MS).toISOString();
 		const [leased] = await tx
 			.select({ mac: sightings.mac })
 			.from(sightings)
+			.innerJoin(deviceMacs, eq(deviceMacs.mac, sightings.mac))
 			.where(
 				and(
 					eq(sightings.site, site.id),
 					sql`${sightings.ip} = ${ip}::inet`,
-					ne(sightings.mac, mac),
+					ne(deviceMacs.deviceId, owned.deviceId),
 					sql`${sightings.lastSeenAt} > ${cutoff}::timestamptz`,
 				),
 			);
@@ -549,7 +569,13 @@ export async function setReservation(
 			);
 		await tx
 			.insert(siteReservations)
-			.values({ mac, site: site.id, ip, source: "registry" })
+			.values({
+				mac,
+				site: site.id,
+				ip,
+				source: "registry",
+				deviceId: owned.deviceId,
+			})
 			.onConflictDoUpdate({
 				target: [siteReservations.mac, siteReservations.site],
 				set: { ip, source: "registry" },
@@ -609,7 +635,9 @@ const deviceMacsOf = (tx: Tx, deviceId: string) =>
 /**
  * Name, rename or unname a device. Admins name any device, owners their own
  * (edit.owner-names-merges). Naming reserves each MAC at the managed sites it
- * was seen at; unnaming removes the device's reservations.
+ * was seen at; unnaming removes the reservations the registry made
+ * (reservation.unnamed-dynamic) and keeps the ones imported from a router,
+ * which existed before the registry (outcome.no-lost-reservations).
  */
 export async function setName(
 	db: Conn,
@@ -633,7 +661,12 @@ export async function setName(
 				.where(eq(knownDevices.id, deviceId));
 			await tx
 				.delete(siteReservations)
-				.where(inArray(siteReservations.mac, deviceMacsOf(tx, deviceId)));
+				.where(
+					and(
+						eq(siteReservations.deviceId, deviceId),
+						eq(siteReservations.source, "registry"),
+					),
+				);
 			await bumpSites(tx, "all", actor.source);
 			return { changed: true };
 		}
@@ -775,7 +808,56 @@ export async function setSiteMode(
 	});
 }
 
-/** Whether the registry manages a site or only observes it (site.observe-only). */
+/** One reserved address at a site: its MACs (one device) and the device's name. */
+export interface ReservedHost {
+	/** Lowercase colon form, sorted. */
+	macs: string[];
+	ip: string;
+	name: string | null;
+}
+
+/**
+ * Every reserved address at a site, as the router's host set would hold it
+ * once applied: one entry per address with its MACs sorted, in the
+ * canonical order of report.server.ts (byte order of the `host` line).
+ */
+export async function reservedHosts(
+	db: Conn,
+	siteId: string,
+): Promise<ReservedHost[]> {
+	const rows = await db
+		.select({
+			mac: siteReservations.mac,
+			ip: sql<string>`host(${siteReservations.ip})`,
+			name: knownDevices.name,
+		})
+		.from(siteReservations)
+		.innerJoin(knownDevices, eq(knownDevices.id, siteReservations.deviceId))
+		.where(
+			and(eq(siteReservations.site, siteId), isNotNull(siteReservations.ip)),
+		);
+	const byIp = new Map<string, ReservedHost>();
+	for (const r of rows) {
+		const host = byIp.get(r.ip) ?? { macs: [], ip: r.ip, name: r.name };
+		host.macs.push(r.mac);
+		byIp.set(r.ip, host);
+	}
+	const line = (h: ReservedHost) =>
+		`host ${h.macs.join(",")} ${h.ip} ${h.name ?? "-"}`;
+	const byteOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+	return [...byIp.values()]
+		.map((h) => ({ ...h, macs: h.macs.sort(byteOrder) }))
+		.sort((a, b) => byteOrder(line(a), line(b)));
+}
+
+/**
+ * Whether the registry manages a site or only observes it (site.observe-only).
+ * Observe to manage sets the site's last router set to what the registry
+ * reserves there, the set its agent applied when it last managed the site.
+ * The router's next report then imports every edit made on the router since,
+ * deletes included (sync.every-site); at a site with no reservations yet
+ * that is every section (migrate.router-reservations).
+ */
 export async function setSiteManage(
 	db: Conn,
 	siteId: string,
@@ -786,7 +868,20 @@ export async function setSiteManage(
 	return db.transaction(async (tx) => {
 		const site = await loadSite(tx, siteId);
 		if (site.manage === manage) return { changed: false };
-		await tx.update(sites).set({ manage }).where(eq(sites.id, siteId));
+		// Through text, so the column holds a jsonb array: bun-sql
+		// JSON-encodes a jsonb parameter again, which stores a JSON string.
+		const applied =
+			manage === "manage"
+				? JSON.stringify(await reservedHosts(tx, siteId))
+				: null;
+		await tx
+			.update(sites)
+			.set(
+				applied === null
+					? { manage }
+					: { manage, lastRouterSet: sql`${applied}::text::jsonb` },
+			)
+			.where(eq(sites.id, siteId));
 		await bumpSites(tx, [siteId], actor.source);
 		return { changed: true };
 	});
@@ -1261,6 +1356,30 @@ async function suggestIn(
 		count += upserted.length;
 	}
 	return count;
+}
+
+/**
+ * Suggest merging the unnamed `deviceId` into `targetId` on one piece of
+ * evidence, kept beside any it already has; a dismissed suggestion stays
+ * dismissed (merge.never-automatic).
+ */
+export async function suggestMerge(
+	tx: Tx,
+	deviceId: string,
+	targetId: string,
+	evidence: string,
+): Promise<void> {
+	await tx
+		.insert(mergeSuggestions)
+		.values({ deviceId, targetId, evidence: [evidence] })
+		.onConflictDoUpdate({
+			target: [mergeSuggestions.deviceId, mergeSuggestions.targetId],
+			set: {
+				evidence: sql`case when ${evidence}::text = any(${mergeSuggestions.evidence}) then ${mergeSuggestions.evidence} else array_append(${mergeSuggestions.evidence}, ${evidence}::text) end`,
+				at: sql`now()`,
+			},
+			setWhere: isNull(mergeSuggestions.dismissedAt),
+		});
 }
 
 /**

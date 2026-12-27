@@ -10,7 +10,7 @@ Postgres through Drizzle, additive migrations (constitution: "Infra path only").
 | ------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `id`                     | text PK                 | `sofia`, `london`, `valchedrym`, `mladost3`; phase 1 seeds only `london` and `sofia`, the other two rows come in phase 2 |
 | `lan_cidr`               | cidr                    | the main LAN; sightings and reservations outside it are ignored                                                          |
-| `manage`                 | enum `observe`/`manage` | phase 1: London `manage`, Sofia `observe`; no reservations or role rules go to an observed site (`site.observe-only`)    |
+| `manage`                 | enum `observe`/`manage` | phase 1: London `manage`, Sofia `observe`; no reservations or role rules go to an observed site (`site.observe-only`).   |
 | `mode`                   | enum `log`/`enforce`    | new site starts `log` (`role.site-mode`)                                                                                 |
 | `version`                | bigint, default 0       | bumped with NOTIFY in the same transaction as any change that site's router must apply                                   |
 | `last_sync_at`           | timestamptz             | `sync.site-status`; stale after 10 min                                                                                   |
@@ -60,12 +60,15 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 
 ### `site_reservations`
 
-| Column   | Type                                      | Rules                                                             |
-| -------- | ----------------------------------------- | ----------------------------------------------------------------- |
-| `mac`    | macaddr → `device_macs` on delete cascade | PK (`mac`, `site`) (`reservation.one-per-mac-per-site`)           |
-| `site`   | text → `sites`                            |                                                                   |
-| `ip`     | inet null                                 | unique per site; null = pending (`reservation.pending-when-full`) |
-| `source` | enum `registry`/`router`                  | where it was last edited                                          |
+| Column      | Type                                                                                         | Rules                                                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mac`       | macaddr → `device_macs` on delete cascade                                                    | PK (`mac`, `site`) (`reservation.one-per-mac-per-site`)                                                                                                   |
+| `site`      | text → `sites`                                                                               |                                                                                                                                                           |
+| `ip`        | inet null                                                                                    | one Known device per address per site: `EXCLUDE USING gist (site WITH =, ip WITH =, device_id WITH <>)`; null = pending (`reservation.pending-when-full`) |
+| `source`    | enum `registry`/`router`                                                                     | where it was last edited                                                                                                                                  |
+| `device_id` | uuid; (`mac`, `device_id`) → `device_macs` (`mac`, `device_id`) on update and delete cascade | the device owning `mac`; follows it through a merge                                                                                                       |
+
+Rows stay one per MAC. Two MACs of one device may share an address: a router section with two MACs is one reservation of one device, two rows on one address. Migration 0009 adds `device_id`, backfilled from `device_macs`, with the exclusion constraint (extension `btree_gist`) in place of `unique (site, ip)`. The constraint is checked at commit (`DEFERRABLE INITIALLY DEFERRED`): a merge moves the source's MACs and the cascade rewrites their reservations one row at a time, so a device with two MACs on one address would clash with itself halfway. An insert without `device_id`, as the image before 0009 writes it, gets its MAC's device from a trigger, so that image stays a working rollback.
 
 ### `sync_conflicts`
 
@@ -98,6 +101,9 @@ Expiry: delete where `name`, `owner_id` and `role` are all null, no `site_reserv
 - **Role / name / reservation change** → bump the affected sites' `version` and NOTIFY inside the same transaction (constitution: "A role write and its notice are one transaction"). A role change also marks the tailnet policy dirty.
 - **Merge(a → b)** → move `a`'s MACs (with their reservations, which are per MAC) and sightings to `b`. The chosen name and owner go on `b`; the role is the admin's choice, or for a non-admin the shared role or none (`merge.no-role-gain`). Delete `a`, bump every site, so each presence site drops `a`'s tracker (`merge.keeps-history`, `presence.follows-merge`).
 - **Router report** → if it drops more than 5 or 20% of `last_router_set`, store a `sync_conflicts` row of kind `mass_delete` and import nothing (`sync.no-mass-delete`).
+- **Site switched from observe to manage** → set `last_router_set` to the registry's reservations there, one entry per address with its MACs and the device's name. The router's next report imports every edit made on the router since, deletes included; at a site with no reservations yet that is every main-LAN section (`migrate.router-reservations`).
+- **Device unnamed** → delete its reservations with `source = registry` (`reservation.unnamed-dynamic`); ones imported from a router (`source = router`) stay, because they existed before the registry (`outcome.no-lost-reservations`).
+- **Router report at a managed site** → compare per MAC the router's set (R), `last_router_set` (L) and the registry's reservations (G). Changed on the router only (G = L): import it, with `source = router`; a router delete deletes the reservation. Changed on both sides: keep G and store an `overwritten` conflict. An address another device holds: store a `refused` conflict. Unknown MACs of a changed section join the device of its known MACs, or make one new unnamed device; a section with MACs of two devices is `refused`. A device with no name takes the section's name when it is valid, telling, on one device in R, not reserved and not another device's; another device's name gives a merge suggestion instead (`sync.import-names`). Any change bumps the site's `version`; a new MAC or name on a device bumps every site.
 
 ## Migration from London tables
 

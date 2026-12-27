@@ -73,7 +73,7 @@ Each step leaves every site working and can be checked on its own (quickstart ro
 
 1. **Registry core.** Migrations, the London migration, merge and suggestion logic, the UI for devices, people, merges, conflicts and site status. `format=2` still serves London from the new tables. [1]
 2. **site-agent at London.** `format=3` with London in enforce mode, replacing `london-roles`. The firewall include rebuilds from the state file, which also fixes the triple `london_roles` jump. The static guest-network rule goes in first. [3, 7, 8, 8b, 8c, 8d]
-3. **Sofia in log mode.** The agent, two-way sync importing the 53 reservations, the transit-link hook. [3, 4, 5]
+3. **Sofia in log mode.** The agent, two-way sync importing the 53 reservations, the transit-link hook. A router section with two MACs stays one reservation of one device: migration 0009 makes an address belong to one Known device rather than one MAC. [3, 4, 5]
 4. **Valchedrym and Mladost 3 in log mode.** First measure the agent's peak memory on Valchedrym and add the fail2ban alert. Then the 60 s poller, the iptables `-m mac` backend, the nft `table-post` backend, and conntrack installed. [5]
 5. **Names to DNS.** The importer reads `/api/registry/names` and writes the Sofia forward records. Names keep the form a person gave them, `-london` included. [2]
 6. **Rename.** `devices.viktorbarzin.me` with the redirect, and the agents' URL. [11]

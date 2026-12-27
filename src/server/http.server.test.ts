@@ -443,6 +443,48 @@ describe.skipIf(!ready)("the built server", () => {
 		);
 	});
 
+	test("reservation.one-per-mac-per-site: two MACs of one device on one address are one host line, as one router section", async () => {
+		const id = await seedDevice({
+			macs: ["aa:00:00:00:0a:12", "aa:00:00:00:0a:11"],
+			name: "f3-tv",
+			role: null,
+			owner: null,
+			london: "192.168.8.198",
+		});
+		await database.client`insert into site_reservations (mac, site, ip, source, device_id)
+			values ('aa:00:00:00:0a:11', 'london', '192.168.8.198', 'router', ${id})`;
+		await db().transaction((tx) => bumpSites(tx, "all"));
+		try {
+			const res = await pollState(
+				`format=3&since=0&set=${"0".repeat(64)}&wait=0`,
+			);
+			const lines = (await res.text()).slice(0, -1).split("\n");
+			const hosts = lines.filter((l) => l.startsWith("host "));
+			expect(hosts).toContain(
+				"host aa:00:00:00:0a:11,aa:00:00:00:0a:12 192.168.8.198 f3-tv",
+			);
+			expect(hosts.filter((l) => l.includes("192.168.8.198"))).toHaveLength(1);
+			// Sorted by their first MAC.
+			expect(hosts).toEqual([...hosts].sort());
+		} finally {
+			await database.client`delete from known_devices where id = ${id}`;
+			await db().transaction((tx) => bumpSites(tx, "all"));
+		}
+	});
+
+	test("site.observe-only: an observed body has no all line, which the agent reads as observe", async () => {
+		const res = await pollState(
+			`format=3&since=0&set=${"0".repeat(64)}&wait=0`,
+			SOFIA,
+		);
+		const kinds = (await res.text())
+			.slice(0, -1)
+			.split("\n")
+			.map((l) => l.split(" ")[0]);
+		expect(kinds).not.toContain("all");
+		expect(kinds).not.toContain("host");
+	});
+
 	test("sync.site-status: a report answers ok <version>; the poll then answers unchanged only while the router's set matches", async () => {
 		const hosts = "host aa:00:00:00:0a:01 192.168.8.199 f3-phone\n";
 		const put = await putReport(

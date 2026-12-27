@@ -209,7 +209,7 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 **Site reservations and sync**
 
 - **reservation.auto-for-named**: A named Known device MUST get a Site reservation for each MAC it uses at a site, the first time that MAC is seen there. It keeps the reservation on later visits.
-- **reservation.one-per-mac-per-site**: Each MAC MUST have at most one Site reservation per site, and each address at most one MAC.
+- **reservation.one-per-mac-per-site**: Each MAC MUST have at most one Site reservation per site, and each address at most one Known device. Two MACs of one device MAY share an address, as one router section with two MACs.
 - **reservation.outside-pool**: The registry MUST pick new reservation addresses outside the site's dynamic range and away from any address in use there.
 - **reservation.unnamed-dynamic**: An unnamed Known device MUST get no automatic Site reservation.
 - **reservation.pending-when-full**: When a site has no free address, the registry MUST show the reservation as pending and retry when an address frees up.
@@ -308,6 +308,6 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - The Valchedrym and Mladost 3 routers have little memory and fragile storage. The agent on them does only what this spec needs, and their enforcement uses the firewall tools those routers already have.
 - Device roles rest on MACs, which anyone on a main LAN can copy, and at Sofia a device can route around the home router to the server firewall. Roles keep household devices in their lane; the server firewall and each service's own sign-in stay the security boundary.
 - On the tailnet, each user's existing access stays as the floor and a role adds to it.
-- Delivery is phased. Phase 1 manages London and observes Sofia; Valchedrym and Mladost 3 join in phase 2.
+- Delivery is phased. Phase 1 manages London and observes Sofia. Phase 2 manages Sofia, first in log mode; Valchedrym and Mladost 3 join in phase 2.
 - The Vermont complex network and the mx2 cloud host are not sites for this feature.
 - The household people list starts with the people who already own devices in London and Sofia, and an admin edits it.
