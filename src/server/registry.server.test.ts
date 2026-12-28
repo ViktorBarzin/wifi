@@ -14,6 +14,7 @@ import * as schema from "./db/schema.server";
 import {
 	type Actor,
 	actorFor,
+	applyRole,
 	bumpSites,
 	claim,
 	createPerson,
@@ -29,6 +30,7 @@ import {
 	listPeople,
 	listSites,
 	listSuggestions,
+	loadDevice,
 	type ModelEvidence,
 	merge,
 	type NameChecker,
@@ -1070,5 +1072,242 @@ describe.skipIf(!adminUrl)("Two MACs on one address (Sofia log)", () => {
 			["d7:52:00:00:00:02", "10.96.0.30"],
 			["d7:52:00:00:00:03", "10.96.0.31"],
 		]);
+	});
+});
+
+// ---------------------------------------- temporary roles and requests
+
+/** Approve-style write: a role until `endsAt`, falling back to `fallback`. */
+async function setTemporary(
+	id: string,
+	role: "storage" | "media",
+	endsAt: Date,
+	fallback: "iot" | null,
+): Promise<void> {
+	await db().transaction(async (tx) => {
+		await applyRole(tx, await loadDevice(tx, id), role, ADMIN, {
+			temporary: { endsAt, fallback },
+		});
+	});
+}
+
+async function temporaryOf(id: string) {
+	const v = await deviceView(id);
+	return { role: v.role, endsAt: v.roleEndsAt, fallback: v.roleFallback };
+}
+
+async function openRequest(
+	deviceId: string,
+	role = "storage",
+): Promise<number> {
+	const [row]: { id: string }[] = await database.client`
+		insert into role_requests (device_id, device_name, requester_sub, requester_name, role)
+		values (${deviceId}, 'device', 'sub-asker', 'Asker', ${role}) returning id::text as id`;
+	if (!row) throw new Error("insert returned nothing");
+	return Number(row.id);
+}
+
+async function requestRow(id: number) {
+	const [row]: {
+		device_id: string | null;
+		status: string;
+		decided_by: string | null;
+		note: string | null;
+	}[] = await database.client`
+		select device_id, status::text as status, decided_by, note from role_requests where id = ${id}`;
+	return row;
+}
+
+describe.skipIf(!adminUrl)("Temporary roles and open requests", () => {
+	const ENDS = new Date("2027-01-05T10:00:00Z");
+
+	test("US9.6 role.hand-change-cancels-end: an admin's role change before the end date cancels the fallback", async () => {
+		const id = await sightAt("london", "c9:00:00:00:00:01", "192.168.8.151");
+		await setTemporary(id, "storage", ENDS, "iot");
+		expect(await temporaryOf(id)).toEqual({
+			role: "storage",
+			endsAt: ENDS.toISOString(),
+			fallback: "iot",
+		});
+		await setRole(db(), id, "media", ADMIN);
+		expect(await temporaryOf(id)).toEqual({
+			role: "media",
+			endsAt: null,
+			fallback: null,
+		});
+	});
+
+	test("US9.6 role.hand-change-cancels-end: setting the same role by hand makes it permanent", async () => {
+		const id = await sightAt("london", "c9:00:00:00:00:02", "192.168.8.152");
+		await setTemporary(id, "storage", ENDS, null);
+		const before = await versions();
+		const result = await setRole(db(), id, "storage", ADMIN);
+		expect(result).toEqual({ changed: false });
+		expect(await temporaryOf(id)).toEqual({
+			role: "storage",
+			endsAt: null,
+			fallback: null,
+		});
+		// The routers hear of it, as of any role write.
+		expect((await versions()).london).toBeGreaterThan(before.london ?? 0);
+	});
+
+	test("US9.6 role.hand-change-cancels-end: the owner giving their own role or guest cancels the fallback", async () => {
+		const sub = "sub-temp-owner";
+		const person = await personForUser(db(), sub, "Tempo");
+		const id = await sightAt("london", "c9:00:00:00:00:03", "192.168.8.153");
+		await setOwner(db(), id, person.id, ADMIN);
+		await setTemporary(id, "media", ENDS, "iot");
+		await setOwnRole(db(), member(sub), id, null, null);
+		expect(await temporaryOf(id)).toEqual({
+			role: null,
+			endsAt: null,
+			fallback: null,
+		});
+	});
+
+	test("role.hand-change-cancels-end: a write with no role change on a permanent device writes nothing", async () => {
+		const id = await sightAt("london", "c9:00:00:00:00:04", "192.168.8.154");
+		await setRole(db(), id, "media", ADMIN);
+		const before = await versions();
+		expect(await setRole(db(), id, "media", ADMIN)).toEqual({ changed: false });
+		expect(await versions()).toEqual(before);
+	});
+
+	test("role.hand-change-cancels-end: a merge keeps the survivor's end date only when its role survives", async () => {
+		const keep = await sightAt("london", "c9:00:00:00:00:05", "192.168.8.155");
+		const gone = await sightAt("london", "c9:00:00:00:00:06", "192.168.8.156");
+		await setTemporary(keep, "storage", ENDS, "iot");
+		await merge(db(), gone, keep, { name: null, ownerId: null }, ADMIN);
+		expect(await temporaryOf(keep)).toEqual({
+			role: "storage",
+			endsAt: ENDS.toISOString(),
+			fallback: "iot",
+		});
+		const other = await sightAt("london", "c9:00:00:00:00:07", "192.168.8.157");
+		await merge(
+			db(),
+			other,
+			keep,
+			{ name: null, ownerId: null, role: "media" },
+			ADMIN,
+		);
+		expect(await temporaryOf(keep)).toEqual({
+			role: "media",
+			endsAt: null,
+			fallback: null,
+		});
+	});
+
+	test("role.hand-change-cancels-end: a merge with a device that holds the same role for good leaves the role permanent", async () => {
+		const keep = await sightAt("london", "c9:00:00:00:00:10", "192.168.8.166");
+		const gone = await sightAt("london", "c9:00:00:00:00:11", "192.168.8.167");
+		await setTemporary(keep, "storage", ENDS, "iot");
+		await setRole(db(), gone, "storage", ADMIN);
+		await merge(db(), gone, keep, { name: null, ownerId: null }, ADMIN);
+		expect(await temporaryOf(keep)).toEqual({
+			role: "storage",
+			endsAt: null,
+			fallback: null,
+		});
+	});
+
+	test("edit.own-role-self-service: giving a device your own role cancels its open request for that role, and only that one", async () => {
+		const sub = "sub-shortcut";
+		const id = await sightAt("london", "c9:00:00:00:00:12", "192.168.8.168");
+		const other = await openRequest(id, "media");
+		await setOwnRole(db(), member(sub), id, "storage", null);
+		expect(await requestRow(other)).toMatchObject({ status: "open" });
+		await database.client`update role_requests set status = 'replaced' where id = ${other}`;
+		const same = await openRequest(id, "storage");
+		await setOwnRole(db(), member(sub), id, null, null);
+		expect(await requestRow(same)).toMatchObject({ status: "open" });
+		await setOwnRole(db(), member(sub), id, "storage", null);
+		expect(await requestRow(same)).toEqual({
+			device_id: id,
+			status: "cancelled",
+			decided_by: "system",
+			note: "sub-shortcut gave the device storage with no end date",
+		});
+		expect((await deviceView(id)).openRequest).toBeNull();
+	});
+
+	test("request.one-open-per-device: a merge keeps the survivor's open request and cancels the other", async () => {
+		const target = await sightAt(
+			"london",
+			"c9:00:00:00:00:08",
+			"192.168.8.158",
+		);
+		const source = await sightAt(
+			"london",
+			"c9:00:00:00:00:09",
+			"192.168.8.159",
+		);
+		const kept = await openRequest(target);
+		const dropped = await openRequest(source, "media");
+		await merge(db(), source, target, { name: null, ownerId: null }, ADMIN);
+		expect(await requestRow(kept)).toMatchObject({
+			device_id: target,
+			status: "open",
+		});
+		expect(await requestRow(dropped)).toMatchObject({
+			device_id: target,
+			status: "cancelled",
+			decided_by: "system",
+		});
+		expect((await deviceView(target)).openRequest?.id).toBe(kept);
+	});
+
+	test("request.one-open-per-device: a merge moves the merged-away device's open request when the survivor has none", async () => {
+		const target = await sightAt(
+			"london",
+			"c9:00:00:00:00:0a",
+			"192.168.8.160",
+		);
+		const source = await sightAt(
+			"london",
+			"c9:00:00:00:00:0b",
+			"192.168.8.161",
+		);
+		const moved = await openRequest(source);
+		await merge(db(), source, target, { name: null, ownerId: null }, ADMIN);
+		expect(await requestRow(moved)).toMatchObject({
+			device_id: target,
+			status: "open",
+		});
+		expect((await deviceView(target)).openRequest).toMatchObject({
+			id: moved,
+			role: "storage",
+			endsAt: null,
+		});
+	});
+
+	test("request.one-open-per-device: deleting a device cancels its open request and keeps the history", async () => {
+		const id = await sightAt("london", "c9:00:00:00:00:0c", "192.168.8.162");
+		const req = await openRequest(id);
+		await deleteDevice(db(), id, ADMIN);
+		expect(await requestRow(req)).toEqual({
+			device_id: null,
+			status: "cancelled",
+			decided_by: "system",
+			note: "the device was deleted",
+		});
+	});
+
+	test("retention.unnamed-30-days: an expired device's open request is cancelled with it", async () => {
+		const old = new Date("2026-09-01T00:00:00Z");
+		const id = await sightAt(
+			"london",
+			"c9:00:00:00:00:0d",
+			"192.168.8.163",
+			old,
+		);
+		const req = await openRequest(id);
+		expect(await expireUnnamed(db(), new Date("2026-10-15T00:00:00Z"))).toBe(1);
+		expect(await requestRow(req)).toMatchObject({
+			device_id: null,
+			status: "cancelled",
+			decided_by: "system",
+		});
 	});
 });

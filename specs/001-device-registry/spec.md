@@ -209,7 +209,7 @@ Before asking, Nina wants to know what storage would give her and where things l
 - **A web page with a self-signed certificate.** The check accepts any certificate, so the title still shows. The link opens the page as it is.
 - **Deletion.** Deleting a named device removes its Site reservations and its name at every site, and makes it a guest everywhere.
 - **A request on a device that is merged or deleted.** A merge keeps the surviving device's open request, or the merged-away device's when the survivor has none; the other is cancelled. Deleting a device cancels its open request.
-- **The role changes while a request is open.** The fallback after an end date is the role the device had when the request was approved, not when it was made.
+- **The role changes while a request is open.** The fallback after an end date is the role the device had when the request was approved, not when it was made. When that role was itself temporary, the fallback is that role's own fallback, so extending or replacing a temporary role never makes the earlier one permanent.
 - **An end date that passes while the registry is down.** The fallback happens as soon as the registry is back.
 - **A requester with no email address.** Nothing is sent to them; they see the decision in the registry.
 - **A person on a device someone else owns.** They cannot ask for a role for it; they can ask only for a device they use that has no owner, or one they own.
@@ -313,7 +313,7 @@ Before asking, Nina wants to know what storage would give her and where things l
 - **request.email-admins**: Each new request MUST be emailed to every admin, with the person, the device, its current and asked-for role, the reason, the end date and a link to decide it.
 - **request.email-requester**: Deciding a request MUST email the requester the outcome, the approved role and end date or the refusal note, when the registry knows their email address.
 - **request.status-visible**: A person MUST see each of their requests with its status and the decision note.
-- **role.end-date**: A role approved with an end date MUST fall back, within one sync cycle of that date, to the role the device had when the request was approved.
+- **role.end-date**: A role approved with an end date MUST fall back, within one sync cycle of that date, to the role the device had when the request was approved, or to that role's own fallback when it was temporary.
 - **role.hand-change-cancels-end**: Any other change to the device's role before its end date MUST cancel the fallback.
 
 **Explaining access**

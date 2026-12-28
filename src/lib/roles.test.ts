@@ -6,8 +6,8 @@ import {
 	grantSpec,
 	isRole,
 	mayAssignOwn,
-	ROLE_ACCESS,
 	ROLE_GRANTS,
+	ROLE_SUMMARY,
 	ROLES,
 	type Role,
 	roleOf,
@@ -87,11 +87,20 @@ describe("grants", () => {
 		expect(specs("media")).toEqual(["10.0.20.203/32 tcp/443"]);
 	});
 
-	test("role.same-everywhere: a role the role map says reaches nothing extra is granted only what everyone reaches", () => {
-		const everyone = new Set(EVERYONE_GRANTS.map(grantSpec));
-		for (const role of ROLES)
-			if (ROLE_ACCESS[role].length === 0)
-				for (const g of ROLE_GRANTS[role])
-					expect(everyone.has(grantSpec(g))).toBe(true);
+	test("access.role-reaches-by-name: every grant says what it is for, and the display fields never reach the router line", () => {
+		for (const g of [
+			...EVERYONE_GRANTS,
+			...ROLES.flatMap((r) => ROLE_GRANTS[r]),
+		]) {
+			expect(g.what?.length ?? 0).toBeGreaterThan(0);
+			expect(grantSpec(g)).not.toContain(g.what ?? "?");
+		}
+	});
+
+	test("every role and guest has a short summary", () => {
+		expect(Object.keys(ROLE_SUMMARY).sort()).toEqual(
+			[...ROLES, "guest"].sort(),
+		);
+		expect(ROLE_SUMMARY.guest).toBe("Visitors, no role");
 	});
 });

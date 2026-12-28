@@ -1,0 +1,25 @@
+{
+	"code": 200,
+	"success": true,
+	"data": [
+		{
+			"vlanId": "1",
+			"domainId": "1",
+			"name": "servers",
+			"number": "20",
+			"description": "Server VLAN",
+			"editDate": null,
+			"customer_id": null
+		},
+		{
+			"vlanId": "2",
+			"domainId": "1",
+			"name": "cameras",
+			"number": "40",
+			"description": "Camera VLAN",
+			"editDate": null,
+			"customer_id": null
+		}
+	],
+	"time": 0.001
+}

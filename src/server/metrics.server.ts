@@ -9,9 +9,9 @@ import { getRegistry } from "@viktorbarzin/metrics";
 import { processSingleton } from "@viktorbarzin/runtime";
 import { eq, isNotNull } from "drizzle-orm";
 import client from "prom-client";
-import { sites, syncState, tailnetSync } from "./db/schema.server";
+import { networkSync, sites, syncState, tailnetSync } from "./db/schema.server";
 import { pool } from "./db.server";
-import { tailnetPushEnabled } from "./env.server";
+import { networkReadEnabled, tailnetPushEnabled } from "./env.server";
 
 async function lastRouterPoll(): Promise<Date | null> {
 	const [row] = await pool
@@ -19,6 +19,16 @@ async function lastRouterPoll(): Promise<Date | null> {
 		.select({ at: syncState.lastRouterPoll })
 		.from(syncState)
 		.where(eq(syncState.id, 1));
+	return row?.at ?? null;
+}
+
+/** When the phpIPAM network read last succeeded (network_sync.last_read_at). */
+async function lastNetworkRead(): Promise<Date | null> {
+	const [row] = await pool
+		.getDb()
+		.select({ at: networkSync.lastReadAt })
+		.from(networkSync)
+		.where(eq(networkSync.id, 1));
 	return row?.at ?? null;
 }
 
@@ -111,6 +121,23 @@ function tailnetGauges(registers: client.Registry[]) {
 	};
 }
 
+/**
+ * Role request emails. Every kind and outcome starts at 0, so the first
+ * failure is an increase that RoleRequestMailFailing sees.
+ */
+function mailCounter(registers: client.Registry[]) {
+	const mail = new client.Counter({
+		name: "wifi_mail_total",
+		help: "Role request emails by kind (request_made, request_decided) and outcome (sent, failed, skipped: no mail server or no address).",
+		labelNames: ["kind", "outcome"] as const,
+		registers,
+	});
+	for (const kind of ["request_made", "request_decided"])
+		for (const outcome of ["sent", "failed", "skipped"])
+			mail.inc({ kind, outcome }, 0);
+	return mail;
+}
+
 export function wifiMetrics() {
 	return processSingleton("wifi.metrics", () => {
 		const registers = [getRegistry()];
@@ -120,6 +147,12 @@ export function wifiMetrics() {
 				help: "Role writes that changed a device's role (set, changed or cleared).",
 				registers,
 			}),
+			roleExpiries: new client.Counter({
+				name: "wifi_role_expiries_total",
+				help: "Temporary roles that reached their end date and fell back (role.end-date).",
+				registers,
+			}),
+			mail: mailCounter(registers),
 			lastPoll: new client.Gauge({
 				name: "wifi_router_last_poll_timestamp_seconds",
 				help: "Unix time of the London router's last role poll (sync_state.last_router_poll); 0 before the first.",
@@ -145,6 +178,20 @@ export function wifiMetrics() {
 				},
 			}),
 			tailnet: tailnetPushEnabled() ? tailnetGauges(registers) : null,
+			// Only while NETWORK_READ is on, so a pod that never reads fires
+			// no DeviceRegistryNetworkReadStale.
+			lastNetworkRead: networkReadEnabled()
+				? new client.Gauge({
+						name: "wifi_network_read_last_success_timestamp_seconds",
+						help: "Unix time of the last phpIPAM network read that succeeded (network_sync.last_read_at); 0 before the first. DeviceRegistryNetworkReadStale.",
+						registers,
+						async collect() {
+							// A failed read keeps the last value; the scrape still answers.
+							const at = await lastNetworkRead().catch(() => undefined);
+							if (at !== undefined) this.set(seconds(at));
+						},
+					})
+				: null,
 		};
 	});
 }

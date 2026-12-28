@@ -8,9 +8,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import type { AccessStatus, PendingRequestView } from "@viktorbarzin/auth";
 import { ApiError } from "@viktorbarzin/runtime";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { appAuth } from "./auth.server";
+import { roleRequests } from "./db/schema.server";
+import { pool } from "./db.server";
 import { isCloud, realtimeEnabled } from "./env.server";
 
 /** What a page needs to know about the caller and the app's mode. */
@@ -76,4 +79,46 @@ export const approveAccessRequest = createServerFn({ method: "POST" })
 	.handler(async ({ data }) => {
 		await appAuth.approveRequest(await requireSignedIn(), data.sub);
 		return { ok: true as const };
+	});
+
+/** What the top navigation needs on every page. */
+export interface NavState {
+	signedIn: boolean;
+	username: string | null;
+	member: boolean;
+	admin: boolean;
+	/** Signed in but not let in yet: the request form is their way in. */
+	waiting: boolean;
+	realtime: boolean;
+	signInUrl: string;
+	signOutUrl: string | null;
+	/** Open role requests, for the admin menu's badge; null for everyone else. */
+	openRequests: number | null;
+}
+
+/** Who is signed in and what the navigation shows them; no sign-in needed. */
+export const getNavState = createServerFn({ method: "GET" })
+	.validator(z.object({ returnTo: z.string().max(2048) }))
+	.handler(async ({ data }): Promise<NavState> => {
+		const status = await appAuth.accessStatus(getRequest());
+		let openRequests: number | null = null;
+		if (status.admin) {
+			const [row] = await pool
+				.getDb()
+				.select({ count: sql<number>`count(*)::int` })
+				.from(roleRequests)
+				.where(eq(roleRequests.status, "open"));
+			openRequests = row?.count ?? 0;
+		}
+		return {
+			signedIn: status.signedIn,
+			username: status.username,
+			member: status.member,
+			admin: status.admin,
+			waiting: status.signedIn && !status.member,
+			realtime: realtimeEnabled(),
+			signInUrl: appAuth.signInUrl(data.returnTo),
+			signOutUrl: appAuth.signOutUrl(data.returnTo),
+			openRequests,
+		};
 	});

@@ -17,7 +17,13 @@
  * - the tailnet policy push (tailnet.server.ts) starts in the background
  *   when TAILNET_PUSH is on (off unless set, so only the deployed app
  *   writes Headscale's policy);
- * - SIGTERM/SIGINT stop the port checks and the tailnet push, close the SSE
+ * - temporary roles end on time (role-expiry.server.ts, every 60 s) unless
+ *   ROLE_EXPIRY is off;
+ * - the house networks are read from phpIPAM (networks.server.ts, every
+ *   30 min) when NETWORK_READ allows it (off by default in development and
+ *   test, which seed site_networks themselves);
+ * - SIGTERM/SIGINT stop the port checks, the tailnet push, the role expiry
+ *   and the network read, close the SSE
  *   streams and LISTEN, let in-flight requests finish, send queued
  *   telemetry, close the metrics listener and the pool, then exit.
  */
@@ -38,16 +44,21 @@ import {
 	databaseConfigured,
 	isDevelopment,
 	metricsPort,
+	networkReadEnabled,
+	phpipamSettings,
 	portChecksEnabled,
 	realtimeEnabled,
+	roleExpiryEnabled,
 	serviceInfo,
 	tailnetPushEnabled,
 	tailnetSettings,
 	telemetrySettings,
 } from "./env.server";
 import { wifiMetrics } from "./metrics.server";
+import { startNetworkRead } from "./networks.server";
 import { startPortChecks, tcpConnect } from "./ports.server";
 import { realtime } from "./realtime.server";
+import { startRoleExpiry } from "./role-expiry.server";
 import { startTailnetSync } from "./tailnet.server";
 
 export default definePlugin(() => {
@@ -85,10 +96,23 @@ export default definePlugin(() => {
 					deps: { fetch, settings: tailnetSettings },
 				})
 			: null;
+	const roleExpiry =
+		databaseConfigured() && roleExpiryEnabled()
+			? startRoleExpiry({ db: () => pool.getDb() })
+			: null;
+	const networkRead =
+		databaseConfigured() && networkReadEnabled()
+			? startNetworkRead({
+					db: () => pool.getDb(),
+					deps: { fetch, settings: phpipamSettings },
+				})
+			: null;
 	installShutdown({
 		beforeDrain: [
 			{ name: "port-checks", run: () => portChecks?.stop() },
 			{ name: "tailnet-push", run: () => tailnet?.stop() },
+			{ name: "role-expiry", run: () => roleExpiry?.stop() },
+			{ name: "network-read", run: () => networkRead?.stop() },
 			{ name: "realtime", run: () => realtime.stop() },
 		],
 		afterDrain: [

@@ -6,6 +6,7 @@ import {
 	addUser,
 	call,
 	collectErrors,
+	openDevice,
 	pageFrom,
 	signedInPage,
 } from "./fixtures";
@@ -21,16 +22,17 @@ test("a signed-out visitor sees this device and a sign-in link", async ({
 	const home = await page.goto("/");
 	expect(home?.status()).toBe(200);
 	await expect(
-		page.getByRole("heading", { name: app.displayName }),
+		page.getByRole("link", { name: app.displayName, exact: true }),
 	).toBeVisible();
 	await expect(page.getByTestId("this-device")).toContainText("visitor-phone");
 	await expect(page.getByTestId("device-role")).toHaveText("guest");
 	await expect(
-		page.locator('[data-testid="role-row"][aria-current="true"]'),
+		page.getByTestId("device-role").getByTestId("role-badge"),
 	).toHaveAttribute("data-role", "guest");
-	const signIn = page.getByRole("link", {
-		name: "Sign in to use your role on this device",
-	});
+	await expect(
+		page.getByText("Sign in to use your role on this device"),
+	).toBeVisible();
+	const signIn = page.getByRole("main").getByRole("link", { name: "Sign in" });
 	await expect(signIn).toHaveAttribute("href", "/api/auth/start?return=%2F");
 	await signIn.click();
 	await expect(page.getByTestId("username")).toHaveText("newcomer@example.com");
@@ -50,7 +52,7 @@ test("edit.own-role-self-service: at a London address a member gives the device 
 	);
 	const errors = collectErrors(page);
 	await expect(page.getByTestId("username")).toHaveText("member@example.com");
-	await expect(page.getByTestId("device-site")).toHaveText("london");
+	await expect(page.getByTestId("device-site")).toHaveText("London");
 	await expect(page.getByTestId("device-role")).toHaveText("guest");
 	await expect(page.getByTestId("device-owner")).toHaveText("nobody");
 	await page
@@ -71,9 +73,9 @@ test("off every site's home Wi-Fi the page says so and offers no buttons", async
 	await addUser("away@example.com", [app.usersGroup]);
 	const page = await signedInPage(browser, "away@example.com", "/", "10.9.9.9");
 	await expect(page.getByTestId("device-unknown")).toContainText(
-		"not on the home Wi-Fi of any site",
+		"home Wi-Fi of any house",
 	);
-	await expect(page.getByRole("button")).toHaveCount(0);
+	await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
 test("the header keeps the title and a long email apart on a phone", async ({
@@ -86,7 +88,7 @@ test("the header keeps the title and a long email apart on a phone", async ({
 	const user = page.getByTestId("username");
 	await expect(user).toHaveText(email);
 	const title = await page
-		.getByRole("heading", { name: app.displayName })
+		.getByRole("link", { name: app.displayName, exact: true })
 		.boundingBox();
 	const name = await user.boundingBox();
 	if (!title || !name) throw new Error("header not laid out");
@@ -97,16 +99,23 @@ test("the header keeps the title and a long email apart on a phone", async ({
 	expect(name.x + name.width).toBeLessThanOrEqual(390);
 });
 
-test("a non-member asks for access and waits on /pending until an admin approves", async ({
+test("a non-member is led to the request form, /pending forwards there, and an admin lets them in from Waiting to be let in", async ({
 	browser,
 }) => {
 	await addUser("asker@example.com", []);
 	const asker = await signedInPage(browser, "asker@example.com");
-	await asker.getByRole("link", { name: "Ask for access" }).click();
-	await expect(asker).toHaveURL(/\/pending$/);
-	await expect(asker.getByTestId("access-pending")).toContainText(
-		"asker@example.com",
+	await expect(asker.getByTestId("username")).toHaveText("asker@example.com");
+	await expect(
+		asker.getByRole("link", { name: "My devices", exact: true }),
+	).toHaveCount(0);
+	await asker.getByRole("link", { name: "Ask for a role" }).click();
+	await expect(asker).toHaveURL(/\/request$/);
+	await expect(asker.getByRole("main")).toContainText(
+		"You are signed in but not let in yet",
 	);
+	await asker.goto("/pending");
+	await expect(asker).toHaveURL(/\/request$/);
+	await expect(asker.getByTestId("no-devices")).toBeVisible();
 
 	await addUser("boss@example.com", [app.adminsGroup]);
 	const boss = await signedInPage(
@@ -114,22 +123,25 @@ test("a non-member asks for access and waits on /pending until an admin approves
 		"boss@example.com",
 		"/admin/requests",
 	);
-	const request = boss
+	const waiting = boss.getByTestId("sign-ins");
+	const request = waiting
 		.getByTestId("access-request")
 		.filter({ hasText: "asker@example.com" });
 	await expect(request).toBeVisible();
 	await request.getByRole("button", { name: "Approve" }).click();
 	await expect(
-		boss.getByTestId("access-request").filter({ hasText: "asker@example.com" }),
+		waiting
+			.getByTestId("access-request")
+			.filter({ hasText: "asker@example.com" }),
 	).toHaveCount(0);
 
-	await asker.getByRole("button", { name: "Check again" }).click();
-	await expect(asker.getByTestId("access-granted")).toBeVisible();
-	await asker.getByRole("link", { name: `Open ${app.displayName}` }).click();
+	await asker.goto("/");
 	await expect(asker.getByTestId("username")).toHaveText("asker@example.com");
-	await expect(asker.getByRole("link", { name: "Ask for access" })).toHaveCount(
-		0,
-	);
+	await expect(
+		asker.getByRole("link", { name: "My devices", exact: true }),
+	).toBeVisible();
+	await asker.goto("/request");
+	await expect(asker.getByRole("main")).not.toContainText("not let in yet");
 });
 
 test("the admin pages refuse a member who is not an admin", async ({
@@ -150,23 +162,29 @@ test("the admin pages refuse a member who is not an admin", async ({
 	}
 });
 
-test("an admin sets any device's role from the device table", async ({
+test("an admin sets any device's role from the device list", async ({
 	browser,
 }) => {
 	await addDevice("aa:00:00:00:10:03", "192.168.8.103", "ha-london");
 	await addUser("viktor@example.com", [app.adminsGroup]);
 	const page = await signedInPage(browser, "viktor@example.com", "/admin");
 	const errors = collectErrors(page);
+	await openDevice(page, "aa:00:00:00:10:03");
 	const select = page.getByLabel("Role of aa:00:00:00:10:03");
 	await expect(select).toHaveValue("guest");
 	await select.selectOption("infra-ha");
 	await expect(select).toHaveValue("infra-ha");
 	await page.reload();
+	await openDevice(page, "aa:00:00:00:10:03");
 	await expect(page.getByLabel("Role of aa:00:00:00:10:03")).toHaveValue(
 		"infra-ha",
 	);
 	await page.getByLabel("Role of aa:00:00:00:10:03").selectOption("guest");
+	await expect(page.getByLabel("Role of aa:00:00:00:10:03")).toHaveValue(
+		"guest",
+	);
 	await page.reload();
+	await openDevice(page, "aa:00:00:00:10:03");
 	await expect(page.getByLabel("Role of aa:00:00:00:10:03")).toHaveValue(
 		"guest",
 	);
@@ -181,19 +199,23 @@ test("an admin names a device, fixes its London address, and sees a clash refuse
 	await addUser("namer@example.com", [app.adminsGroup]);
 	const page = await signedInPage(browser, "namer@example.com", "/admin");
 	const errors = collectErrors(page);
-	const row = page.locator('[data-mac="aa:00:00:00:10:07"]');
+	const detail = await openDevice(page, "aa:00:00:00:10:07");
 	await page.getByLabel("Name of aa:00:00:00:10:07").fill("watch-viktor");
-	await row.getByRole("button", { name: "Rename" }).click();
-	await expect(row.getByTestId("device-title")).toHaveText("watch-viktor");
-	await expect(row).toContainText('"Watch"');
+	await detail.getByRole("button", { name: "Rename" }).click();
+	await expect(detail.getByTestId("device-title")).toHaveText("watch-viktor");
+	await expect(detail).toContainText('"Watch"');
+	await expect(
+		page.locator('[data-mac="aa:00:00:00:10:07"]').getByTestId("row-title"),
+	).toHaveText("watch-viktor");
 	await page
 		.getByLabel("Address of aa:00:00:00:10:07 at london")
 		.fill("192.168.8.107");
-	await row.getByRole("button", { name: "Save" }).click();
-	await expect(row.getByTestId("reservations")).toContainText(
-		"london 192.168.8.107",
+	await detail.getByRole("button", { name: "Save" }).click();
+	await expect(detail.getByTestId("reservations")).toContainText(
+		"London 192.168.8.107",
 	);
 	await page.reload();
+	await openDevice(page, "aa:00:00:00:10:07");
 	await expect(page.getByLabel("Name of aa:00:00:00:10:07")).toHaveValue(
 		"watch-viktor",
 	);
@@ -201,7 +223,7 @@ test("an admin names a device, fixes its London address, and sees a clash refuse
 		page.getByLabel("Address of aa:00:00:00:10:07 at london"),
 	).toHaveValue("192.168.8.107");
 
-	const other = page.locator('[data-mac="aa:00:00:00:10:08"]');
+	const other = await openDevice(page, "aa:00:00:00:10:08");
 	await page.getByLabel("Name of aa:00:00:00:10:08").fill("watch-viktor");
 	await other.getByRole("button", { name: "Rename" }).click();
 	await expect(other.getByRole("alert")).toContainText("another device's name");

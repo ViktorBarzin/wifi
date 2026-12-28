@@ -22,4 +22,17 @@ export const deviceKeys = {
 	sites: [...all, "sites"] as const,
 	/** The tailnet push's last outcome (admin). */
 	tailnet: [...all, "tailnet"] as const,
+	/** The request form: the devices a person may ask for and their requests. */
+	requestPage: [...all, "request-page"] as const,
+	/** The signed-in person's own Role requests. */
+	myRequests: [...all, "my-requests"] as const,
+	/** Role requests for admins, open or recently decided. */
+	requests: (status: "open" | "decided") =>
+		[...all, "requests", status] as const,
+	/** Sign-ins waiting to be let in with no role request (admin). */
+	signIns: [...all, "sign-ins"] as const,
+	/** The roles and networks page. */
+	accessMap: [...all, "access-map"] as const,
+	/** The top navigation's state for a page. */
+	nav: (path: string) => [...all, "nav", path] as const,
 };

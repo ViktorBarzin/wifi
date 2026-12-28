@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { app } from "../src/app.config";
-import { addDevice, addUser, call, signedInPage } from "./fixtures";
+import { addDevice, addUser, call, openDevice, signedInPage } from "./fixtures";
 
 test("a role set in one admin tab shows in another within 2 s, without a reload", async ({
 	browser,
@@ -10,6 +10,8 @@ test("a role set in one admin tab shows in another within 2 s, without a reload"
 	await addUser("twotabs@example.com", [app.adminsGroup]);
 	const a = await signedInPage(browser, "twotabs@example.com", "/admin");
 	const b = await signedInPage(browser, "twotabs@example.com", "/admin");
+	await openDevice(a, "aa:00:00:00:20:01");
+	await openDevice(b, "aa:00:00:00:20:01");
 	const inA = a.getByLabel("Role of aa:00:00:00:20:01");
 	const inB = b.getByLabel("Role of aa:00:00:00:20:01");
 	await expect(inA).toHaveValue("guest");
@@ -32,6 +34,7 @@ test("after the LISTEN connection is killed, the other tab resyncs", async ({
 	await addDevice("aa:00:00:00:20:02", "192.168.8.122", "plug-2");
 	await addUser("resync@example.com", [app.adminsGroup]);
 	const b = await signedInPage(browser, "resync@example.com", "/admin");
+	await openDevice(b, "aa:00:00:00:20:02");
 	const select = b.getByLabel("Role of aa:00:00:00:20:02");
 	await expect(select).toHaveValue("guest");
 	await b.waitForTimeout(500);

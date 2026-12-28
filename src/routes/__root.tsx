@@ -4,13 +4,14 @@ import {
 	HeadContent,
 	Outlet,
 	Scripts,
-	useRouterState,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { app } from "#/app.config";
-import { AdminNav } from "#/components/admin-nav";
+import { AppShell } from "#/components/app-shell";
 import { Telemetry } from "#/components/telemetry";
+import { deviceKeys } from "#/lib/query-keys";
+import { getNavState } from "#/server/access.functions";
 import { getTelemetrySettings } from "#/server/telemetry.functions";
 import appCss from "../styles.css?url";
 
@@ -23,6 +24,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
+			{ name: "color-scheme", content: "light dark" },
 			{ title: app.displayName },
 		],
 		links: [
@@ -30,22 +32,30 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 			{ rel: "icon", href: "/favicon.ico" },
 		],
 	}),
-	// Telemetry settings, once per document load (sign-in reloads the page).
-	loader: () => getTelemetrySettings(),
+	// Telemetry settings, once per document load (sign-in reloads the page),
+	// and the first page's navigation state, so the header renders on the server.
+	loader: async ({ context, location }) => {
+		const [telemetry] = await Promise.all([
+			getTelemetrySettings(),
+			context.queryClient.ensureQueryData({
+				queryKey: deviceKeys.nav(location.pathname),
+				queryFn: () => getNavState({ data: { returnTo: location.pathname } }),
+			}),
+		]);
+		return telemetry;
+	},
 	staleTime: Number.POSITIVE_INFINITY,
 	shellComponent: RootDocument,
 	component: Root,
 });
 
 function Root() {
-	const onAdmin = useRouterState({
-		select: (state) => state.location.pathname.startsWith("/admin"),
-	});
 	return (
 		<>
 			<Telemetry settings={Route.useLoaderData()} />
-			{onAdmin ? <AdminNav /> : null}
-			<Outlet />
+			<AppShell>
+				<Outlet />
+			</AppShell>
 		</>
 	);
 }

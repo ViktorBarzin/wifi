@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useRealtimeInvalidation } from "@viktorbarzin/realtime/react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { app } from "#/app.config";
-import { AdminError } from "#/components/admin-nav";
+import { EmptyState } from "#/components/empty-state";
+import { PageError } from "#/components/page-error";
+import { PageHeader } from "#/components/page-header";
 import { ErrorText, writeHeaders } from "#/components/registry";
 import { Button } from "#/components/ui/button";
+import { Card, CardLead, CardTitle } from "#/components/ui/card";
 import { Input } from "#/components/ui/input";
+import { Select } from "#/components/ui/select";
 import { deviceKeys } from "#/lib/query-keys";
 import type { PersonView } from "#/lib/registry";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
@@ -43,10 +46,10 @@ export const Route = createFileRoute("/admin/people")({
 				queryFn: () => listAccounts(),
 			}),
 		]);
-		return { status };
+		return { realtime: status.realtime };
 	},
 	component: PeoplePage,
-	errorComponent: ({ error }) => <AdminError title="People" error={error} />,
+	errorComponent: ({ error }) => <PageError title="People" error={error} />,
 });
 
 interface PersonFields {
@@ -73,13 +76,11 @@ function fieldsOf(p: PersonView): PersonFields {
 }
 
 function PeoplePage() {
-	const { status } = Route.useLoaderData();
-	const queryClient = useQueryClient();
-	useRealtimeInvalidation({ queryClient, enabled: status.realtime });
+	const { realtime } = Route.useLoaderData();
 	const people = useQuery({
 		queryKey: deviceKeys.people,
 		queryFn: () => listPeople(),
-		refetchInterval: status.realtime ? false : app.pollMs,
+		refetchInterval: realtime ? false : app.pollMs,
 	});
 	// Sign-ins publish no realtime event, so poll for new accounts.
 	const accounts = useQuery({
@@ -90,68 +91,87 @@ function PeoplePage() {
 	const accountList = accounts.data ?? [];
 	const peopleList = people.data ?? [];
 	return (
-		<main className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
-			<h1 className="text-2xl font-semibold">People</h1>
-			<p className="text-sm text-muted-foreground">
-				The household people who can own devices. Someone who claims a device,
-				or gives one their role, becomes a new person under their username
-				unless their account is already linked to a person here. So link an
-				account before its owner uses the device page. An account is listed once
-				it has signed in to this app. Home Assistant persons are the person.*
-				ids at each house.
-			</p>
-			<PersonForm
-				key="new"
-				initial={EMPTY}
-				action="Add person"
-				labelFor="new person"
-				accounts={accountList}
-				people={peopleList}
-				onSubmit={(fields) =>
-					createPerson({ data: fields, headers: writeHeaders() })
-				}
-				resetOnSuccess
+		<>
+			<PageHeader
+				title="People"
+				lead="The household people who can own devices. Someone who claims a device, or gives one their role, becomes a new person under their username unless their account is linked to a person here already. So link an account before its owner uses the device page."
 			/>
+			<Card className="mb-6">
+				<CardTitle>Add a person</CardTitle>
+				<CardLead>
+					An account is listed once it has signed in to {app.displayName}. Home
+					Assistant persons are the person.* ids at each house.
+				</CardLead>
+				<div className="mt-4">
+					<PersonForm
+						key="new"
+						initial={EMPTY}
+						action="Add person"
+						labelFor="new person"
+						accounts={accountList}
+						people={peopleList}
+						onSubmit={(fields) =>
+							createPerson({ data: fields, headers: writeHeaders() })
+						}
+						resetOnSuccess
+					/>
+				</div>
+			</Card>
 			{peopleList.length > 0 ? (
-				<ul className="flex flex-col gap-3" data-testid="people">
+				<ul className="grid gap-4 lg:grid-cols-2" data-testid="people">
 					{peopleList.map((p) => (
 						<li
 							key={`${p.id}-${p.name}-${p.authSub}-${p.haPersonSofia}-${p.haPersonLondon}`}
-							className="flex flex-col gap-2 rounded-md border p-3"
 							data-testid="person"
 							data-name={p.name}
+							className="min-w-0"
 						>
-							<div className="text-sm">
-								<span className="font-medium">{p.name}</span>
-								<span className="text-muted-foreground">
-									{" "}
-									owns {p.devices} device{p.devices === 1 ? "" : "s"},{" "}
-									{p.authSub === null
-										? "no account linked"
-										: `signs in as ${accountName(accountList, p.authSub)}`}
-								</span>
-							</div>
-							<PersonForm
-								initial={fieldsOf(p)}
-								action="Save"
-								labelFor={p.name}
-								accounts={accountList}
-								people={peopleList}
-								onSubmit={(fields) =>
-									updatePerson({
-										data: { id: p.id, ...fields },
-										headers: writeHeaders(),
-									})
-								}
-							/>
-							<DeleteButton person={p} />
+							<Card className="h-full">
+								<div className="flex items-start gap-3">
+									<span
+										aria-hidden="true"
+										className="grid size-10 shrink-0 place-items-center rounded-full bg-mint font-bold text-leaf"
+									>
+										{p.name.slice(0, 1).toUpperCase()}
+									</span>
+									<div className="min-w-0 flex-1">
+										<h2 className="text-xl font-bold [overflow-wrap:anywhere]">
+											{p.name}
+										</h2>
+										<p className="text-sm text-muted-foreground">
+											owns {p.devices} device{p.devices === 1 ? "" : "s"},{" "}
+											{p.authSub === null
+												? "no account linked"
+												: `signs in as ${accountName(accountList, p.authSub)}`}
+										</p>
+									</div>
+									<DeleteButton person={p} />
+								</div>
+								<div className="mt-4">
+									<PersonForm
+										initial={fieldsOf(p)}
+										action="Save"
+										labelFor={p.name}
+										accounts={accountList}
+										people={peopleList}
+										onSubmit={(fields) =>
+											updatePerson({
+												data: { id: p.id, ...fields },
+												headers: writeHeaders(),
+											})
+										}
+									/>
+								</div>
+							</Card>
 						</li>
 					))}
 				</ul>
 			) : (
-				<p className="text-muted-foreground">No people yet.</p>
+				<EmptyState title="No people yet">
+					Add the people in the household, or let them claim their devices.
+				</EmptyState>
 			)}
-		</main>
+		</>
 	);
 }
 
@@ -166,12 +186,14 @@ function accountName(accounts: AccountView[], sub: string): string {
  * here shows it (a dev user, or an account linked before).
  */
 function AccountSelect({
+	id,
 	value,
 	labelFor,
 	accounts,
 	people,
 	onChange,
 }: {
+	id: string;
 	value: string;
 	labelFor: string;
 	accounts: AccountView[];
@@ -183,9 +205,9 @@ function AccountSelect({
 	);
 	const known = accounts.some((a) => a.sub === value);
 	return (
-		<select
+		<Select
+			id={id}
 			aria-label={`Account of ${labelFor}`}
-			className="h-8 w-44 rounded-md border bg-background px-2 text-xs"
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 		>
@@ -200,7 +222,7 @@ function AccountSelect({
 					</option>
 				);
 			})}
-		</select>
+		</Select>
 	);
 }
 
@@ -231,47 +253,61 @@ function PersonForm({
 		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
 	});
+	const ids = useId();
 	const input = (key: keyof PersonFields, placeholder: string) => (
-		<Input
-			aria-label={`${placeholder} of ${labelFor}`}
-			className="h-8 w-44 text-xs"
-			placeholder={placeholder}
-			value={fields[key]}
-			onChange={(event) =>
-				setFields((f) => ({ ...f, [key]: event.target.value }))
-			}
-		/>
+		<label
+			htmlFor={`${ids}-${key}`}
+			className="flex min-w-0 flex-col gap-1 text-sm font-bold"
+		>
+			{placeholder}
+			<Input
+				id={`${ids}-${key}`}
+				aria-label={`${placeholder} of ${labelFor}`}
+				placeholder={key === "name" ? "Name" : "person.name"}
+				value={fields[key]}
+				onChange={(event) =>
+					setFields((f) => ({ ...f, [key]: event.target.value }))
+				}
+			/>
+		</label>
 	);
 	const dirty = (Object.keys(fields) as (keyof PersonFields)[]).some(
 		(k) => fields[k] !== initial[k],
 	);
 	return (
 		<form
-			className="flex flex-wrap items-center gap-2"
+			className="grid gap-3 sm:grid-cols-2"
 			onSubmit={(event) => {
 				event.preventDefault();
 				save.mutate();
 			}}
 		>
 			{input("name", "Name")}
-			<AccountSelect
-				value={fields.authSub}
-				labelFor={labelFor}
-				accounts={accounts}
-				people={people}
-				onChange={(sub) => setFields((f) => ({ ...f, authSub: sub }))}
-			/>
+			<label
+				htmlFor={`${ids}-account`}
+				className="flex min-w-0 flex-col gap-1 text-sm font-bold"
+			>
+				Account
+				<AccountSelect
+					id={`${ids}-account`}
+					value={fields.authSub}
+					labelFor={labelFor}
+					accounts={accounts}
+					people={people}
+					onChange={(sub) => setFields((f) => ({ ...f, authSub: sub }))}
+				/>
+			</label>
 			{input("haPersonSofia", "HA person in Sofia")}
 			{input("haPersonLondon", "HA person in London")}
-			<Button
-				type="submit"
-				size="sm"
-				variant="outline"
-				disabled={!dirty || fields.name.trim() === "" || save.isPending}
-			>
-				{action}
-			</Button>
-			<div className="w-full">
+			<div className="sm:col-span-2">
+				<Button
+					type="submit"
+					size="sm"
+					variant={action === "Save" ? "outline" : "default"}
+					disabled={!dirty || fields.name.trim() === "" || save.isPending}
+				>
+					{action}
+				</Button>
 				<ErrorText error={save.error} />
 			</div>
 		</form>
@@ -287,10 +323,11 @@ function DeleteButton({ person }: { person: PersonView }) {
 			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
 	});
 	return (
-		<div>
+		<div className="shrink-0">
 			<Button
-				size="xs"
+				size="sm"
 				variant="ghost"
+				className="text-destructive"
 				disabled={remove.isPending}
 				onClick={() => {
 					if (

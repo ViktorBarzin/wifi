@@ -1,10 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useRealtimeInvalidation } from "@viktorbarzin/realtime/react";
 
 import { app } from "#/app.config";
-import { AdminError } from "#/components/admin-nav";
+import { HouseArt } from "#/components/house-art";
+import { PageError } from "#/components/page-error";
+import { PageHeader } from "#/components/page-header";
 import { ErrorText, formatSeen, writeHeaders } from "#/components/registry";
+import { Badge } from "#/components/ui/badge";
+import { Card } from "#/components/ui/card";
+import { Select } from "#/components/ui/select";
+import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import {
 	SITE_MANAGES,
@@ -21,10 +26,10 @@ import {
 } from "#/server/registry.functions";
 
 /**
- * Each site's router status: syncing, or not syncing when its last sync is
+ * Each house's router status: syncing, or not syncing when its last sync is
  * over 10 minutes old (sync.site-status); and its mode, log or enforce
  * (role.site-mode), and whether the registry manages it or only observes it
- * (site.observe-only). A site whose router agent only observes cannot be
+ * (site.observe-only). A house whose router agent only observes cannot be
  * switched to managed. Admins only.
  */
 export const Route = createFileRoute("/admin/sites")({
@@ -39,62 +44,46 @@ export const Route = createFileRoute("/admin/sites")({
 			queryKey: deviceKeys.sites,
 			queryFn: () => listSites(),
 		});
-		return { status };
+		return { realtime: status.realtime };
 	},
 	component: SitesPage,
-	errorComponent: ({ error }) => <AdminError title="Sites" error={error} />,
+	errorComponent: ({ error }) => <PageError title="Houses" error={error} />,
 });
 
 const MODE_TEXT: Record<SiteMode, string> = {
-	log: "log: allow and count what roles would block",
-	enforce: "enforce: reject what roles do not allow",
+	log: "Log: allow and count what roles would block",
+	enforce: "Enforce: refuse what roles do not allow",
 };
 
 const MANAGE_TEXT: Record<SiteManage, string> = {
-	observe: "observe: sightings and presence only",
-	manage: "manage: reservations and role rules",
+	observe: "Observe: sightings and presence only",
+	manage: "Manage: fixed addresses and role rules",
 };
 
 function SitesPage() {
-	const { status } = Route.useLoaderData();
-	const queryClient = useQueryClient();
-	useRealtimeInvalidation({ queryClient, enabled: status.realtime });
+	const { realtime } = Route.useLoaderData();
 	const sites = useQuery({
 		queryKey: deviceKeys.sites,
 		queryFn: () => listSites(),
 		// The stale flag depends on the clock, so refetch even with realtime on.
-		refetchInterval: status.realtime ? 60_000 : app.pollMs,
+		refetchInterval: realtime ? 60_000 : app.pollMs,
 	});
 	return (
-		<main className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
-			<h1 className="text-2xl font-semibold">Sites</h1>
-			<p className="text-sm text-muted-foreground">
-				A site whose router has not synced for 10 minutes is not syncing: its
-				DHCP and roles keep running from what it last applied. Each site has its
-				own mode.
-			</p>
-			<div className="overflow-x-auto">
-				<table className="w-full text-left text-sm" data-testid="sites">
-					<thead className="text-muted-foreground">
-						<tr>
-							<th className="p-2 font-medium">Site</th>
-							<th className="p-2 font-medium">Router</th>
-							<th className="p-2 font-medium">Mode</th>
-							<th className="p-2 font-medium">Managed</th>
-						</tr>
-					</thead>
-					<tbody>
-						{(sites.data ?? []).map((site) => (
-							<SiteRow key={site.id} site={site} />
-						))}
-					</tbody>
-				</table>
-			</div>
-		</main>
+		<>
+			<PageHeader
+				title="Houses"
+				lead="Each house's router syncs with the registry. One that has not synced for 10 minutes is not syncing: its DHCP and roles keep running from what it applied last. Each house has its own mode."
+			/>
+			<ul className="grid gap-4 md:grid-cols-2" data-testid="sites">
+				{(sites.data ?? []).map((site) => (
+					<SiteCard key={site.id} site={site} />
+				))}
+			</ul>
+		</>
 	);
 }
 
-function SiteRow({ site }: { site: SiteData }) {
+function SiteCard({ site }: { site: SiteData }) {
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: deviceKeys.all });
@@ -114,85 +103,101 @@ function SiteRow({ site }: { site: SiteData }) {
 			}),
 		onSettled: refresh,
 	});
+	const label = siteLabel(site.id);
 	return (
-		<tr
-			className="border-t align-top"
-			data-testid="site-row"
-			data-site={site.id}
-		>
-			<td className="p-2">
-				<div className="font-medium">{site.id}</div>
-				<div className="font-mono text-xs text-muted-foreground">
-					{site.lanCidr}
-					{site.poolStart && site.poolEnd
-						? `, pool ${site.poolStart} to ${site.poolEnd}`
-						: ""}
-				</div>
-				{site.haSite ? (
-					<div className="text-xs text-muted-foreground">runs presence</div>
-				) : null}
-			</td>
-			<td className="p-2">
-				<div
-					data-testid="site-status"
-					className={site.stale ? "font-medium text-destructive" : ""}
-				>
-					{site.stale ? "not syncing" : "syncing"}
-				</div>
-				<div
-					className="text-xs text-muted-foreground"
-					data-testid="site-last-sync"
-				>
-					last sync {formatSeen(site.lastSyncAt)}, version {site.version}
-				</div>
-			</td>
-			<td className="p-2">
-				<select
-					aria-label={`Mode of ${site.id}`}
-					className="h-8 rounded-md border bg-background px-2"
-					value={site.mode}
-					disabled={mode.isPending}
-					onChange={(event) => {
-						const value = SITE_MODES.find((m) => m === event.target.value);
-						if (value) mode.mutate(value);
-					}}
-				>
-					{SITE_MODES.map((m) => (
-						<option key={m} value={m}>
-							{MODE_TEXT[m]}
-						</option>
-					))}
-				</select>
-				<ErrorText error={mode.error} />
-			</td>
-			<td className="p-2">
-				<select
-					aria-label={`Management of ${site.id}`}
-					className="h-8 rounded-md border bg-background px-2"
-					value={site.manage}
-					disabled={manage.isPending}
-					onChange={(event) => {
-						const value = SITE_MANAGES.find((m) => m === event.target.value);
-						if (value) manage.mutate(value);
-					}}
-				>
-					{SITE_MANAGES.map((m) => (
-						<option
-							key={m}
-							value={m}
-							disabled={m === "manage" && !site.agentManages}
+		<li data-testid="site-row" data-site={site.id} className="min-w-0">
+			<Card className="h-full">
+				<div className="flex items-start gap-4">
+					<HouseArt variant="small" className="w-20 shrink-0 max-sm:hidden" />
+					<div className="min-w-0 flex-1">
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<h2 className="text-2xl font-bold">{label}</h2>
+							<Badge tone={site.stale ? "clay" : "green"}>
+								<span data-testid="site-status">
+									{site.stale ? "not syncing" : "syncing"}
+								</span>
+							</Badge>
+						</div>
+						<p
+							className="mt-1 text-sm text-muted-foreground"
+							data-testid="site-last-sync"
 						>
-							{MANAGE_TEXT[m]}
-						</option>
-					))}
-				</select>
-				{site.agentManages ? null : (
-					<div className="text-xs text-muted-foreground">
-						its router only observes: it applies no reservations or role rules
+							last sync {formatSeen(site.lastSyncAt)}, version {site.version}
+						</p>
+						<p className="mt-1 font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">
+							{site.lanCidr}
+							{site.poolStart && site.poolEnd
+								? `, pool ${site.poolStart} to ${site.poolEnd}`
+								: ""}
+						</p>
+						{site.haSite ? (
+							<p className="text-sm text-muted-foreground">
+								Runs presence for Home Assistant
+							</p>
+						) : null}
 					</div>
-				)}
-				<ErrorText error={manage.error} />
-			</td>
-		</tr>
+				</div>
+				<div className="mt-5 grid gap-4">
+					<label
+						htmlFor={`mode-${site.id}`}
+						className="flex flex-col gap-1.5 text-[15px] font-bold"
+					>
+						Mode
+						<Select
+							id={`mode-${site.id}`}
+							aria-label={`Mode of ${site.id}`}
+							value={site.mode}
+							disabled={mode.isPending}
+							onChange={(event) => {
+								const value = SITE_MODES.find((m) => m === event.target.value);
+								if (value) mode.mutate(value);
+							}}
+						>
+							{SITE_MODES.map((m) => (
+								<option key={m} value={m}>
+									{MODE_TEXT[m]}
+								</option>
+							))}
+						</Select>
+						<ErrorText error={mode.error} />
+					</label>
+					<label
+						htmlFor={`manage-${site.id}`}
+						className="flex flex-col gap-1.5 text-[15px] font-bold"
+					>
+						Management
+						<Select
+							id={`manage-${site.id}`}
+							aria-label={`Management of ${site.id}`}
+							value={site.manage}
+							disabled={manage.isPending}
+							onChange={(event) => {
+								const value = SITE_MANAGES.find(
+									(m) => m === event.target.value,
+								);
+								if (value) manage.mutate(value);
+							}}
+						>
+							{SITE_MANAGES.map((m) => (
+								<option
+									key={m}
+									value={m}
+									disabled={m === "manage" && !site.agentManages}
+								>
+									{MANAGE_TEXT[m]}
+								</option>
+							))}
+						</Select>
+						{site.agentManages ? null : (
+							<span className="text-sm font-normal text-muted-foreground">
+								Observe only: its router only observes, and applies no fixed
+								addresses or role rules.
+							</span>
+						)}
+						<ErrorText error={manage.error} />
+					</label>
+				</div>
+			</Card>
+		</li>
 	);
 }

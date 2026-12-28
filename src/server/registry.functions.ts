@@ -13,11 +13,13 @@ import { ApiError } from "@viktorbarzin/runtime";
 import { asc } from "drizzle-orm";
 import { z } from "zod";
 
+import type { HostNames } from "#/lib/access";
 import {
 	type ConflictView,
 	type KnownDeviceView,
 	type MergeSuggestionView,
 	type PersonView,
+	type RoleRequestView,
 	SITE_MANAGES,
 	SITE_MODES,
 	type SiteView,
@@ -29,7 +31,9 @@ import { appAuth, requireMember } from "./auth.server";
 import { memberChecks } from "./db/schema.server";
 import { pool } from "./db.server";
 import { tailnetPushEnabled } from "./env.server";
+import { grantHostNames } from "./networks.server";
 import * as registry from "./registry.server";
+import { requestView } from "./requests.server";
 import { readTailnetStatus } from "./tailnet.server";
 import { clientIp } from "./wifi.server";
 
@@ -91,6 +95,12 @@ export interface ThisDevicePage {
 	mine: KnownDeviceView[];
 	/** Open merge suggestions about the signed-in person's devices (or this one). */
 	suggestions: MergeSuggestionView[];
+	/** Signed in but not let in yet: they may ask for a role for this device (request.newcomer-admitted). */
+	newcomer: boolean;
+	/** Registry names for grant addresses (access.role-reaches-by-name); empty unless a member. */
+	hostNames: HostNames;
+	/** This device's open role request; null signed out or when it has none. */
+	openRequest: RoleRequestView | null;
 }
 
 /** The device this request comes from, at any site, and the signed-in person's devices; no sign-in needed. */
@@ -101,17 +111,50 @@ export const thisDevice = createServerFn({ method: "GET" }).handler(
 		const ip = clientIp(request);
 		const here = ip === null ? null : await registry.findDeviceByIp(db, ip);
 		const user = await appAuth.resolveUser(request);
-		if (!user) return { ip, here, personId: null, mine: [], suggestions: [] };
+		if (!user)
+			return {
+				ip,
+				here,
+				personId: null,
+				mine: [],
+				suggestions: [],
+				newcomer: false,
+				hostNames: {},
+				openRequest: null,
+			};
+		const openRequest = here?.device.openRequest
+			? await requestView(db, here.device.openRequest.id)
+			: null;
+		const newcomer = !user.member;
+		const hostNames = user.member ? await grantHostNames(db) : {};
 		const { personId } = await registry.actorFor(db, user, null);
 		if (personId === null)
-			return { ip, here, personId, mine: [], suggestions: [] };
+			return {
+				ip,
+				here,
+				personId,
+				mine: [],
+				suggestions: [],
+				newcomer,
+				hostNames,
+				openRequest,
+			};
 		const mine = await registry.listKnownDevices(db, { ownerId: personId });
 		const involved = new Set(mine.map((d) => d.id));
 		if (here) involved.add(here.device.id);
 		const suggestions = (await registry.listSuggestions(db)).filter(
 			(s) => involved.has(s.device.id) || involved.has(s.target.id),
 		);
-		return { ip, here, personId, mine, suggestions };
+		return {
+			ip,
+			here,
+			personId,
+			mine,
+			suggestions,
+			newcomer,
+			hostNames,
+			openRequest,
+		};
 	},
 );
 

@@ -111,11 +111,15 @@ function get(
 	});
 }
 
-/** The href of the page's sign-in link, or null when there is none. */
+/**
+ * The href of the page's own sign-in link (in main, not the header's), or
+ * null when there is none. The link holds an icon before its text.
+ */
 function signInHref(html: string): string | null {
+	const main = html.slice(html.indexOf("<main"));
 	return (
-		/<a\b[^>]*\bhref="([^"]*)"[^>]*>Sign in to use your role on this device<\/a>/.exec(
-			html,
+		/<a\b[^>]*\bhref="([^"]*)"[^>]*>(?:(?!<\/a>)[\s\S])*Sign in<\/a>/.exec(
+			main,
 		)?.[1] ?? null
 	);
 }
@@ -709,7 +713,9 @@ describe.skipIf(!ready)("the built server", () => {
 			await get("/", null, { "x-real-ip": "192.168.8.80" })
 		).text();
 		expect(html).toContain("aa:00:00:00:02:01");
-		expect(html).toMatch(/data-testid="device-role"[^>]*>iot</);
+		expect(html).toMatch(
+			/data-testid="device-role"[^>]*><span\b[^>]*\bdata-role="iot"[^>]*>(?:(?!<\/span>)[\s\S])*iot<\/span>/,
+		);
 		const away = await (
 			await get("/", null, { "x-real-ip": "10.9.9.9" })
 		).text();

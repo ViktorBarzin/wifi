@@ -10,6 +10,7 @@
 import { sql } from "drizzle-orm";
 import {
 	bigint,
+	bigserial,
 	boolean,
 	check,
 	cidr,
@@ -30,6 +31,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
+import { NETWORK_KINDS } from "#/lib/access";
 import { WEB_SCHEMES } from "#/lib/ports";
 import { ROLES } from "#/lib/roles";
 
@@ -166,25 +168,46 @@ export const people = pgTable("people", {
 });
 
 /** One physical device across every site (device.one-record-many-macs). */
-export const knownDevices = pgTable("known_devices", {
-	id: uuid("id").primaryKey().defaultRandom(),
-	/** One lowercase DNS label (#/lib/names isValidName); null: unnamed. */
-	name: text("name").unique(),
-	ownerId: uuid("owner_id").references(() => people.id, {
-		onDelete: "set null",
-	}),
-	/** Null: a guest at every site. */
-	role: deviceRole("role"),
-	/** The Headscale node id (device.tailnet-link). */
-	tailnetNodeId: bigint("tailnet_node_id", { mode: "number" }).unique(),
-	/** The site and time of the most recent sighting of any of its MACs (device.last-seen-site). */
-	lastSite: text("last_site").references(() => sites.id),
-	lastSeenAt: at("last_seen_at"),
-	createdAt: at("created_at").defaultNow().notNull(),
-	updatedAt: at("updated_at").defaultNow().notNull(),
-	/** The OIDC `sub` of whoever changed it last, or `migration`. */
-	updatedBy: text("updated_by"),
-});
+export const knownDevices = pgTable(
+	"known_devices",
+	{
+		id: uuid("id").primaryKey().defaultRandom(),
+		/** One lowercase DNS label (#/lib/names isValidName); null: unnamed. */
+		name: text("name").unique(),
+		ownerId: uuid("owner_id").references(() => people.id, {
+			onDelete: "set null",
+		}),
+		/** Null: a guest at every site. */
+		role: deviceRole("role"),
+		/** The Headscale node id (device.tailnet-link). */
+		tailnetNodeId: bigint("tailnet_node_id", { mode: "number" }).unique(),
+		/** The site and time of the most recent sighting of any of its MACs (device.last-seen-site). */
+		lastSite: text("last_site").references(() => sites.id),
+		lastSeenAt: at("last_seen_at"),
+		createdAt: at("created_at").defaultNow().notNull(),
+		updatedAt: at("updated_at").defaultNow().notNull(),
+		/** The OIDC `sub` of whoever changed it last, or `migration`. */
+		updatedBy: text("updated_by"),
+		/** A temporary role's end; set only by an approval with an end date (role.end-date). */
+		roleEndsAt: at("role_ends_at"),
+		/**
+		 * The role at approval time, or that role's own fallback when it was
+		 * temporary; set back at roleEndsAt. Null with roleEndsAt set means
+		 * guest. Every other role write clears both
+		 * (role.hand-change-cancels-end).
+		 */
+		roleFallback: deviceRole("role_fallback"),
+	},
+	(table) => [
+		check(
+			"known_devices_fallback_needs_end",
+			sql`${table.roleFallback} is null or ${table.roleEndsAt} is not null`,
+		),
+		index("known_devices_role_ends_at_idx")
+			.on(table.roleEndsAt)
+			.where(sql`${table.roleEndsAt} is not null`),
+	],
+);
 
 /** A MAC belongs to exactly one Known device. */
 export const deviceMacs = pgTable(
@@ -392,6 +415,87 @@ export const tailnetSync = pgTable(
 	(table) => [check("tailnet_sync_one_row", sql`${table.id} = 1`)],
 );
 
+// Phase 3: role requests and the access map (data-model.md "Phase 3").
+
+export const roleRequestStatus = pgEnum("role_request_status", [
+	"open",
+	"approved",
+	"refused",
+	"replaced",
+	"cancelled",
+]);
+export const networkKind = pgEnum("network_kind", NETWORK_KINDS);
+
+/** One Role request: one role for one Known device (request.one-role-one-device). */
+export const roleRequests = pgTable(
+	"role_requests",
+	{
+		id: bigserial("id", { mode: "number" }).primaryKey(),
+		/** Deleting a device cancels its open request first, then this goes null. */
+		deviceId: uuid("device_id").references(() => knownDevices.id, {
+			onDelete: "set null",
+		}),
+		/** The device's name, else its first MAC, when asked: the history after a delete. */
+		deviceName: text("device_name").notNull(),
+		/** The Authentik `sub`, or the username without one (as actorFor). */
+		requesterSub: text("requester_sub").notNull(),
+		/** Null for a newcomer until approval records them. */
+		requesterPersonId: uuid("requester_person_id").references(() => people.id, {
+			onDelete: "set null",
+		}),
+		requesterName: text("requester_name").notNull(),
+		/** Null when only the auth package's placeholder address is known. */
+		requesterEmail: text("requester_email"),
+		/** Asked before being let in (request.newcomer-admitted). */
+		newcomer: boolean("newcomer").default(false).notNull(),
+		/** The device's role when asked. */
+		fromRole: deviceRole("from_role"),
+		role: deviceRole("role").notNull(),
+		reason: text("reason"),
+		endsAt: at("ends_at"),
+		status: roleRequestStatus("status").default("open").notNull(),
+		askedAt: at("asked_at").defaultNow().notNull(),
+		decidedAt: at("decided_at"),
+		/** The admin's username; "system" for merge and delete cancels; the requester for a withdrawal. */
+		decidedBy: text("decided_by"),
+		approvedRole: deviceRole("approved_role"),
+		approvedEndsAt: at("approved_ends_at"),
+		/** The admin's note, or why the system cancelled it. */
+		note: text("note"),
+	},
+	(table) => [
+		uniqueIndex("role_requests_one_open_idx")
+			.on(table.deviceId)
+			.where(sql`${table.status} = 'open'`),
+		index("role_requests_requester_idx").on(table.requesterSub, table.askedAt),
+		index("role_requests_status_idx").on(table.status, table.askedAt),
+	],
+);
+
+/** The house networks the last good read of the address inventory found (access.networks-from-inventory). */
+export const siteNetworks = pgTable("site_networks", {
+	phpipamSubnetId: integer("phpipam_subnet_id").primaryKey(),
+	/** The phpIPAM section name; null for the tailnet (root section). */
+	siteName: text("site_name"),
+	cidr: cidr("cidr").notNull(),
+	kind: networkKind("kind").notNull(),
+	vlan: integer("vlan"),
+	description: text("description").default("").notNull(),
+	readAt: at("read_at").notNull(),
+});
+
+/** One row (id 1): the network read's last outcome. */
+export const networkSync = pgTable(
+	"network_sync",
+	{
+		id: smallint("id").primaryKey().default(1),
+		lastReadAt: at("last_read_at"),
+		lastError: text("last_error"),
+		lastErrorAt: at("last_error_at"),
+	},
+	(table) => [check("network_sync_one_row", sql`${table.id} = 1`)],
+);
+
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSite = typeof sites.$inferInsert;
 export type PersonRow = typeof people.$inferSelect;
@@ -417,3 +521,7 @@ export type SiteManage = (typeof siteManage.enumValues)[number];
 export type SiteMode = (typeof siteMode.enumValues)[number];
 export type ReservationSource = (typeof reservationSource.enumValues)[number];
 export type ConflictKind = (typeof conflictKind.enumValues)[number];
+export type RoleRequestRow = typeof roleRequests.$inferSelect;
+export type NewRoleRequest = typeof roleRequests.$inferInsert;
+export type SiteNetworkRow = typeof siteNetworks.$inferSelect;
+export type NetworkSyncRow = typeof networkSync.$inferSelect;

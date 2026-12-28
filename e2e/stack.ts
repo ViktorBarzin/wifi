@@ -4,7 +4,10 @@
  * E2E_PORT, and a control API on E2E_CONTROL_PORT that the specs (which run
  * under Node) use to drive the mock and the database.
  */
-import { resolve } from "node:path";
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { startMockAuthentik } from "@viktorbarzin/auth/testing";
 import { migratedTestDatabase } from "@viktorbarzin/pg/testing";
 
@@ -17,6 +20,10 @@ if (!adminUrl)
 const port = Number(process.env.E2E_PORT);
 const controlPort = Number(process.env.E2E_CONTROL_PORT);
 const origin = `http://127.0.0.1:${port}`;
+// Mail goes to this file, one JSON line per mail (MAIL_OUTBOX, test mode only).
+const tempDir = mkdtempSync(join(tmpdir(), "wifi-e2e-"));
+const outbox = join(tempDir, "outbox.jsonl");
+await writeFile(outbox, "");
 
 const database = await migratedTestDatabase({
 	adminUrl,
@@ -53,6 +60,10 @@ const server = Bun.spawn(
 			AUTHENTIK_API_URL: mock.apiUrl,
 			AUTHENTIK_READER_TOKEN: mock.readerToken,
 			AUTHENTIK_APPROVER_TOKEN: mock.approverToken,
+			// Role request mail lands in the outbox; the network read stays
+			// off in test (NETWORK_READ unset), the role expiry loop on.
+			MAIL_OUTBOX: outbox,
+			ADMIN_EMAILS: "boss@example.com",
 		},
 		stdout: "inherit",
 		stderr: "inherit",
@@ -215,6 +226,85 @@ const control = Bun.serve({
 					${body.ip === null ? null : String(body.ip)}::inet, 'registry')`;
 			return Response.json({ ok: true });
 		}
+		if (pathname === "/name") {
+			// A device name an admin gave earlier.
+			await database.client`
+				update known_devices set name = ${String(body.name)}
+				where id = (select device_id from device_macs where mac = ${String(body.mac)}::macaddr)`;
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/device-id") {
+			const [row] = (await database.client`
+				select device_id from device_macs where mac = ${String(body.mac)}::macaddr`) as {
+				device_id: string;
+			}[];
+			if (!row) return new Response("no such MAC", { status: 404 });
+			return Response.json({ id: row.device_id });
+		}
+		if (pathname === "/end-date-passed") {
+			// A temporary role whose end date has just passed (role.end-date).
+			const rows = await database.client`
+				update known_devices set role_ends_at = now() - interval '1 second'
+				where role_ends_at is not null
+					and id = (select device_id from device_macs where mac = ${String(body.mac)}::macaddr)
+				returning id`;
+			if (rows.length === 0)
+				return new Response("no temporary role", { status: 409 });
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/mail") {
+			// Every mail sent so far, oldest first.
+			const text = await readFile(outbox, "utf8");
+			return Response.json(
+				text
+					.split("\n")
+					.filter((line) => line.trim() !== "")
+					.map((line) => JSON.parse(line)),
+			);
+		}
+		if (pathname === "/mail-clear") {
+			await writeFile(outbox, "");
+			return Response.json({ ok: true });
+		}
+		if (pathname === "/site-networks") {
+			// The networks a read of the address inventory left, as the read
+			// pass writes them; `error` set: the last read failed after that.
+			const rows = (body.rows ?? []) as {
+				id: number;
+				siteName: string | null;
+				cidr: string;
+				kind: string;
+				vlan: number | null;
+				description?: string;
+			}[];
+			const readAt =
+				body.readAt === undefined || body.readAt === null
+					? null
+					: String(body.readAt);
+			const error =
+				body.error === undefined || body.error === null
+					? null
+					: String(body.error);
+			await database.client.begin(async (tx) => {
+				await tx`delete from site_networks`;
+				for (const r of rows)
+					await tx`
+						insert into site_networks
+							(phpipam_subnet_id, site_name, cidr, kind, vlan, description, read_at)
+						values (${r.id}, ${r.siteName}, ${r.cidr}::cidr, ${r.kind}::network_kind,
+							${r.vlan}, ${r.description ?? ""},
+							coalesce(${readAt}::timestamptz, now()))`;
+				await tx`
+					insert into network_sync (id, last_read_at, last_error, last_error_at)
+					values (1, ${readAt}::timestamptz, ${error},
+						case when ${error}::text is null then null else now() end)
+					on conflict (id) do update
+					set last_read_at = excluded.last_read_at,
+						last_error = excluded.last_error,
+						last_error_at = excluded.last_error_at`;
+			});
+			return Response.json({ ok: true });
+		}
 		if (pathname === "/kill-listen") {
 			const pid = await listenPid();
 			if (pid === null) return new Response("no LISTEN", { status: 409 });
@@ -237,6 +327,7 @@ async function stop() {
 	await control.stop(true);
 	await mock.stop();
 	await database.drop();
+	rmSync(tempDir, { recursive: true, force: true });
 	process.exit(0);
 }
 process.on("SIGTERM", stop);

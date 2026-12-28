@@ -232,7 +232,11 @@ Cloud-mode tests are removed.
   `known_devices`, `device_macs` (one MAC, one device), `sightings` (per MAC
   per site), `site_reservations` (per MAC per site; null address: pending),
   `sync_conflicts`, `merge_suggestions`, `would_block`, `reserved_names`,
-  `port_checks` (the last open-port check per MAC) and `open_ports`. The
+  `port_checks` (the last open-port check per MAC), `open_ports`,
+  `role_requests` (one open per device, a partial unique index),
+  `site_networks` (the house networks from phpIPAM) and `network_sync` (one
+  row: the network read's last outcome). `known_devices.role_ends_at` and
+  `role_fallback` hold a temporary role. The
   London tables `devices`, `device_roles`, `device_names` were copied in by
   migration 0007 and are read by nothing; `sync_state` keeps the format-2
   lease hash and poll time.
@@ -241,7 +245,13 @@ Cloud-mode tests are removed.
   realtime channel `wifi_roles` in the same transaction. The people rules
   live there too: owners rename and merge their own devices, a non-admin's
   merge keeps a role only when both devices had it, self-service sets only
-  your own role or guest. Names are unique, never reserved and carry no site
+  your own role or guest. `applyRole` is the only writer of
+  `known_devices.role`: every call sets `role_ends_at`/`role_fallback` from
+  its `temporary` argument, which only an approval passes, so any other
+  role write cancels a temporary role's fallback
+  (`role.hand-change-cancels-end`). A merge or delete settles the devices'
+  open requests through `request-lifecycle.server.ts`. Names are unique,
+  never reserved and carry no site
   suffix; the live `viktorbarzin.lan` check and Home Assistant model evidence
   are injectable interfaces with no-op defaults (the app holds no Technitium
   or HA token).
@@ -257,16 +267,51 @@ Cloud-mode tests are removed.
   /api/registry/macs.tsv` for the ClickHouse dictionary
   (`REGISTRY_TOKEN_CLICKHOUSE`). Each accepts only its own token; nginx and
   Traefik answer 403 for `/api/registry/`.
+- **Role requests** (`requests.server.ts`, `requests.functions.ts`; spec
+  US9): a person asks for one role on a device they own, or on the
+  unowned device they are using; a newcomer (signed in, not let in) only
+  on the device they are using, resolved with `appAuth.resolveUser`, never
+  `requireMember`. A new request replaces the device's open one. An admin
+  approves it, as asked or changed, or refuses it with a note. Approving a
+  newcomer's request first calls `appAuth.approveRequest` (Authentik),
+  outside the transaction; the `access_requests` status makes a retry
+  idempotent. An end date makes the role temporary, falling back to the
+  role at approval.
+- **Mail** (`mail.server.ts`): nodemailer to the homelab mail server as
+  noreply (STARTTLS on 587, as the Jobs app). A new request mails
+  `ADMIN_EMAILS`; a decision mails the requester's `auth_user.email`
+  unless it is the auth package's `.invalid` placeholder. Sends are
+  scheduled after commit; a failure is logged and counted, and never fails
+  the ask or the decision. Without `SMTP_HOST`, development and test
+  append each mail to `MAIL_OUTBOX`; elsewhere it is logged and skipped.
+- **Loops** (the nitro plugin, `loop.server.ts`): `role-expiry.server.ts`
+  every 60 s sets each device whose `role_ends_at` passed back to its
+  fallback through `applyRole`, so an end date passed while the app was
+  down applies at the first pass; `networks.server.ts` every 30 min reads
+  `/api/<app>/sections/`, `/subnets/` and `/vlan/` from phpIPAM with a
+  read-only code and keeps the IPv4 subnets whose `custom_registry_kind`
+  is a network kind. A failed read records `network_sync.last_error` and
+  keeps the last rows. Tests use saved answers in
+  `src/server/testdata/phpipam/`; no test calls phpIPAM or a mail server.
+- **Access words** (`src/lib/access.ts`): what a role reaches, the
+  now-and-after comparison and which roles reach each house network are
+  all computed from `ROLE_GRANTS` and `EVERYONE_GRANTS` (`src/lib/roles.ts`),
+  whose optional `name` and `what` are display-only. A grant address that
+  is a registry device gets its name from the server (`grantHostNames`),
+  so no address is written twice.
 - **Pages**: `/` finds this device by `X-Real-IP` at any site and lets a
   signed-in member claim it, give it their own role (admins `admin`, members
   `storage`) or make it a guest, rename the devices they own and confirm
   merges between them. `/admin` (devices, every field), `/admin/people`,
   `/admin/merges`, `/admin/conflicts` and `/admin/sites` (sync status, mode,
-  managed or observed) are for admins; `/admin/requests` is the template's.
+  managed or observed) are for admins; `/admin/requests` is described below.
   Server functions are in `src/server/registry.functions.ts`; the format-2
-  ones in `wifi.functions.ts` stay for tabs opened before the registry. The
-  role map (`src/components/role-map.tsx`) shows `ROLE_ACCESS`; the routers'
-  rules are the truth (infra `scripts/site-agent`), so change both together.
+  ones in `wifi.functions.ts` stay for tabs opened before the registry.
+  `/request` is the role request form (`/pending` sends newcomers there),
+  `/devices` lists a person's devices and requests, `/access` shows the
+  roles and each house's networks, and `/admin/requests` holds the request
+  cards. The routers' rules are the truth (infra `scripts/site-agent`), so
+  change `ROLE_GRANTS` and the agent together.
 - **Open ports** (`ports.server.ts`, `ports.*`): a background loop the nitro
   plugin starts tries 12 TCP ports on each MAC seen in the last hour, every
   6 h, one connection at a time with a 1.5 s connect timeout, and keeps each
@@ -279,11 +324,21 @@ Cloud-mode tests are removed.
   each one, and the Deployment is 1 replica with Recreate, so there is no
   lock; more replicas would each run the loop.
 - **Metrics**: `wifi_router_last_poll_timestamp_seconds`,
-  `wifi_site_last_sync_timestamp_seconds{site}` and `wifi_role_changes_total`.
+  `wifi_site_last_sync_timestamp_seconds{site}`, `wifi_role_changes_total`,
+  `wifi_role_expiries_total` and `wifi_mail_total{kind,outcome}` (kind
+  `request_made` or `request_decided`; outcome `sent`, `failed` or
+  `skipped`).
 - **Env** beyond the template's: the router and consumer tokens above,
   `ROUTER_POLL_TIMEOUT_MS` (optional; tests set it short) and `PORT_CHECKS`
   (`on` or `off`; unset: on, except in development and test, so a dev server
   or the e2e stack never probes the real LAN addresses its devices have).
+  Phase 3: `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_TLS_SERVERNAME`,
+  `SMTP_USER`, `SMTP_PASSWORD` (also `_FILE`); `ADMIN_EMAILS` (comma
+  list); `MAIL_OUTBOX` (development and test only); `PHPIPAM_URL`,
+  `PHPIPAM_APP_ID` (default `wifi`), `PHPIPAM_API_CODE` (also `_FILE`);
+  `ROLE_EXPIRY` (`on`/`off`; unset: on) and `NETWORK_READ` (`on`/`off`;
+  unset: on, except in development and test, which seed `site_networks`
+  by SQL). Mail links use the first `PUBLIC_ORIGINS` entry.
 
 ## Load the TanStack skills before you write Start or Router code
 

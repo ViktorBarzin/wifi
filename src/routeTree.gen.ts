@@ -10,8 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccessRouteImport } from './routes/access'
+import { Route as DevicesRouteImport } from './routes/devices'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as PendingRouteImport } from './routes/pending'
+import { Route as RequestRouteImport } from './routes/request'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminConflictsRouteImport } from './routes/admin/conflicts'
 import { Route as AdminMergesRouteImport } from './routes/admin/merges'
@@ -34,6 +37,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccessRoute = AccessRouteImport.update({
+  id: '/access',
+  path: '/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevicesRoute = DevicesRouteImport.update({
+  id: '/devices',
+  path: '/devices',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HealthzRoute = HealthzRouteImport.update({
   id: '/healthz',
   path: '/healthz',
@@ -42,6 +55,11 @@ const HealthzRoute = HealthzRouteImport.update({
 const PendingRoute = PendingRouteImport.update({
   id: '/pending',
   path: '/pending',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestRoute = RequestRouteImport.update({
+  id: '/request',
+  path: '/request',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -127,8 +145,11 @@ const ApiRouterStateRoute = ApiRouterStateRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
+  '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/request': typeof RequestRoute
   '/admin/conflicts': typeof AdminConflictsRoute
   '/admin/merges': typeof AdminMergesRoute
   '/admin/people': typeof AdminPeopleRoute
@@ -148,8 +169,11 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
+  '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/request': typeof RequestRoute
   '/admin/conflicts': typeof AdminConflictsRoute
   '/admin/merges': typeof AdminMergesRoute
   '/admin/people': typeof AdminPeopleRoute
@@ -170,8 +194,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/access': typeof AccessRoute
+  '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
+  '/request': typeof RequestRoute
   '/admin/conflicts': typeof AdminConflictsRoute
   '/admin/merges': typeof AdminMergesRoute
   '/admin/people': typeof AdminPeopleRoute
@@ -193,8 +220,11 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/access'
+    | '/devices'
     | '/healthz'
     | '/pending'
+    | '/request'
     | '/admin/conflicts'
     | '/admin/merges'
     | '/admin/people'
@@ -214,8 +244,11 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/access'
+    | '/devices'
     | '/healthz'
     | '/pending'
+    | '/request'
     | '/admin/conflicts'
     | '/admin/merges'
     | '/admin/people'
@@ -235,8 +268,11 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/access'
+    | '/devices'
     | '/healthz'
     | '/pending'
+    | '/request'
     | '/admin/conflicts'
     | '/admin/merges'
     | '/admin/people'
@@ -257,8 +293,11 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccessRoute: typeof AccessRoute
+  DevicesRoute: typeof DevicesRoute
   HealthzRoute: typeof HealthzRoute
   PendingRoute: typeof PendingRoute
+  RequestRoute: typeof RequestRoute
   AdminConflictsRoute: typeof AdminConflictsRoute
   AdminMergesRoute: typeof AdminMergesRoute
   AdminPeopleRoute: typeof AdminPeopleRoute
@@ -286,6 +325,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/access': {
+      id: '/access'
+      path: '/access'
+      fullPath: '/access'
+      preLoaderRoute: typeof AccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/devices': {
+      id: '/devices'
+      path: '/devices'
+      fullPath: '/devices'
+      preLoaderRoute: typeof DevicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/healthz': {
       id: '/healthz'
       path: '/healthz'
@@ -298,6 +351,13 @@ declare module '@tanstack/react-router' {
       path: '/pending'
       fullPath: '/pending'
       preLoaderRoute: typeof PendingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/request': {
+      id: '/request'
+      path: '/request'
+      fullPath: '/request'
+      preLoaderRoute: typeof RequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -417,8 +477,11 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccessRoute: AccessRoute,
+  DevicesRoute: DevicesRoute,
   HealthzRoute: HealthzRoute,
   PendingRoute: PendingRoute,
+  RequestRoute: RequestRoute,
   AdminConflictsRoute: AdminConflictsRoute,
   AdminMergesRoute: AdminMergesRoute,
   AdminPeopleRoute: AdminPeopleRoute,

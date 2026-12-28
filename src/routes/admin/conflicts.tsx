@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useRealtimeInvalidation } from "@viktorbarzin/realtime/react";
 import { useState } from "react";
 
 import { app } from "#/app.config";
-import { AdminError } from "#/components/admin-nav";
+import { EmptyState } from "#/components/empty-state";
+import { PageError } from "#/components/page-error";
+import { PageHeader } from "#/components/page-header";
 import { ErrorText, formatSeen, writeHeaders } from "#/components/registry";
+import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Card } from "#/components/ui/card";
+import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import type { ConflictKind, ConflictView } from "#/lib/registry";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
@@ -30,52 +34,59 @@ export const Route = createFileRoute("/admin/conflicts")({
 			queryKey: deviceKeys.conflicts(false),
 			queryFn: () => listConflicts({ data: { includeDismissed: false } }),
 		});
-		return { status };
+		return { realtime: status.realtime };
 	},
 	component: ConflictsPage,
-	errorComponent: ({ error }) => <AdminError title="Conflicts" error={error} />,
+	errorComponent: ({ error }) => <PageError title="Conflicts" error={error} />,
 });
 
 const KIND_TEXT: Record<ConflictKind, string> = {
 	overwritten: "The registry overwrote a router edit",
 	refused: "A router edit clashed with another device and was not applied",
-	mass_delete: "The router dropped many reservations at once; nothing deleted",
+	mass_delete:
+		"The router dropped many fixed addresses at once; nothing was deleted",
 	dhcp_test_failed: "The router rolled back a change that broke its DHCP test",
 };
 
 function ConflictsPage() {
-	const { status } = Route.useLoaderData();
-	const queryClient = useQueryClient();
-	useRealtimeInvalidation({ queryClient, enabled: status.realtime });
+	const { realtime } = Route.useLoaderData();
 	const [includeDismissed, setIncludeDismissed] = useState(false);
 	const conflicts = useQuery({
 		queryKey: deviceKeys.conflicts(includeDismissed),
 		queryFn: () => listConflicts({ data: { includeDismissed } }),
-		refetchInterval: status.realtime ? false : app.pollMs,
+		refetchInterval: realtime ? false : app.pollMs,
 	});
 	return (
-		<main className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
-			<h1 className="text-2xl font-semibold">Conflicts</h1>
-			<label className="flex items-center gap-2 text-sm">
-				<input
-					type="checkbox"
-					checked={includeDismissed}
-					onChange={(event) => setIncludeDismissed(event.target.checked)}
-				/>
-				Show dismissed
-			</label>
+		<>
+			<PageHeader
+				title="Conflicts"
+				lead="When a house's router and the registry disagree, the registry wins and keeps both versions here: router edits it overwrote or refused, reports that dropped many fixed addresses at once, and changes a router rolled back. Dismiss one once you have looked at it."
+				actions={
+					<label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-input bg-card px-3.5 font-semibold">
+						<input
+							type="checkbox"
+							className="size-[18px] accent-primary"
+							checked={includeDismissed}
+							onChange={(event) => setIncludeDismissed(event.target.checked)}
+						/>
+						Show dismissed
+					</label>
+				}
+			/>
 			{conflicts.data && conflicts.data.length > 0 ? (
-				<ul className="flex flex-col gap-3" data-testid="conflicts">
+				<ul className="flex flex-col gap-4" data-testid="conflicts">
 					{conflicts.data.map((c) => (
 						<Conflict key={c.id} conflict={c} />
 					))}
 				</ul>
 			) : (
-				<p className="text-muted-foreground" data-testid="no-conflicts">
-					No conflicts.
-				</p>
+				<div data-testid="no-conflicts">
+					<EmptyState title="No conflicts">
+						Every router agrees with the registry.
+					</EmptyState>
+				</div>
 			)}
-		</main>
+		</>
 	);
 }
 
@@ -88,38 +99,50 @@ function Conflict({ conflict: c }: { conflict: ConflictView }) {
 			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
 	});
 	return (
-		<li
-			className="flex flex-col gap-1 rounded-md border p-3 text-sm"
-			data-testid="conflict"
-			data-kind={c.kind}
-		>
-			<div>
-				<span className="font-medium">{c.site}</span>: {KIND_TEXT[c.kind]}
-				{c.deviceName ? `, ${c.deviceName}` : ""}
-			</div>
-			<div className="text-xs text-muted-foreground">
-				{formatSeen(c.at)}
-				{c.dismissedAt ? `, dismissed ${formatSeen(c.dismissedAt)}` : ""}
-			</div>
-			<dl className="grid grid-cols-[auto_1fr] gap-x-3 font-mono text-xs">
-				<dt className="text-muted-foreground">router</dt>
-				<dd className="break-all">{c.routerValue ?? "-"}</dd>
-				<dt className="text-muted-foreground">registry</dt>
-				<dd className="break-all">{c.registryValue ?? "-"}</dd>
-			</dl>
-			{c.dismissedAt === null ? (
-				<div>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={dismiss.isPending}
-						onClick={() => dismiss.mutate()}
-					>
-						Dismiss
-					</Button>
+		<li data-testid="conflict" data-kind={c.kind} className="min-w-0">
+			<Card>
+				<div className="flex flex-wrap items-start justify-between gap-2">
+					<div className="min-w-0">
+						<p className="text-[17px] font-bold">{KIND_TEXT[c.kind]}</p>
+						<p className="text-sm text-muted-foreground">
+							{siteLabel(c.site)}
+							{c.deviceName ? `, ${c.deviceName}` : ""}, {formatSeen(c.at)}
+						</p>
+					</div>
+					{c.dismissedAt ? (
+						<Badge tone="soft" className="text-xs">
+							dismissed {formatSeen(c.dismissedAt)}
+						</Badge>
+					) : null}
 				</div>
-			) : null}
-			<ErrorText error={dismiss.error} />
+				<dl className="mt-3 grid gap-3 md:grid-cols-2">
+					<div className="min-w-0 rounded-lg bg-muted p-3">
+						<dt className="text-sm text-muted-foreground">The router had</dt>
+						<dd className="mt-1 font-mono text-sm break-all">
+							{c.routerValue ?? "-"}
+						</dd>
+					</div>
+					<div className="min-w-0 rounded-lg bg-mint/60 p-3">
+						<dt className="text-sm text-muted-foreground">The registry kept</dt>
+						<dd className="mt-1 font-mono text-sm break-all">
+							{c.registryValue ?? "-"}
+						</dd>
+					</div>
+				</dl>
+				{c.dismissedAt === null ? (
+					<div className="mt-3">
+						<Button
+							size="sm"
+							variant="outline"
+							disabled={dismiss.isPending}
+							onClick={() => dismiss.mutate()}
+						>
+							Dismiss
+						</Button>
+					</div>
+				) : null}
+				<ErrorText error={dismiss.error} />
+			</Card>
 		</li>
 	);
 }

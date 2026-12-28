@@ -293,6 +293,105 @@ export function tailnetSettings(): TailnetSettings {
 	};
 }
 
+/** The homelab mail server (research R15): STARTTLS on 587 as noreply. */
+export interface SmtpSettings {
+	host: string;
+	port: number;
+	/** The certificate name when `host` is the in-cluster Service. */
+	tlsServername: string | null;
+	user: string;
+	password: string;
+}
+
+/**
+ * SMTP_HOST, SMTP_PORT (587), SMTP_TLS_SERVERNAME, SMTP_USER and
+ * SMTP_PASSWORD (also as `_FILE`): the mail server for role request emails
+ * (request.email-admins, request.email-requester). Null when SMTP_HOST is
+ * unset; then no mail is sent.
+ */
+export function smtpSettings(): SmtpSettings | null {
+	const host = env("SMTP_HOST");
+	if (host === null) return null;
+	const user = env("SMTP_USER");
+	const password = secret("SMTP_PASSWORD");
+	if (user === null || password === null)
+		throw new Error("SMTP_USER and SMTP_PASSWORD must be set with SMTP_HOST");
+	const raw = env("SMTP_PORT") ?? "587";
+	const port = Number(raw);
+	if (!Number.isInteger(port) || port < 1 || port > 65_535)
+		throw new Error(`SMTP_PORT must be a port number (got "${raw}")`);
+	return {
+		host,
+		port,
+		tlsServername: env("SMTP_TLS_SERVERNAME"),
+		user,
+		password,
+	};
+}
+
+/**
+ * MAIL_OUTBOX: a file each mail is appended to as one JSON line, used when
+ * SMTP_HOST is unset. Honoured only in development and test (the e2e stack
+ * reads it back); elsewhere null.
+ */
+export function mailOutbox(): string | null {
+	return isDevOrTest() ? env("MAIL_OUTBOX") : null;
+}
+
+/** ADMIN_EMAILS: the comma-separated addresses every new role request goes to. */
+export function adminEmails(): string[] {
+	return list("ADMIN_EMAILS");
+}
+
+/** The first of PUBLIC_ORIGINS, for links in emails; null when unset. */
+export function publicOrigin(): string | null {
+	return list("PUBLIC_ORIGINS")[0] ?? null;
+}
+
+/** The address inventory's API, read on every network read (access.networks-from-inventory). */
+export interface PhpipamSettings {
+	/** PHPIPAM_URL: phpIPAM inside the cluster, without `/api`. */
+	url: string | null;
+	/** PHPIPAM_APP_ID: the read-only API app; `wifi` when unset. */
+	appId: string | null;
+	/** PHPIPAM_API_CODE (also as `_FILE`): the app's code. */
+	code: string | null;
+}
+
+/** phpIPAM's settings; a missing or unreadable value is null, which the read records as `not configured`. */
+export function phpipamSettings(): PhpipamSettings {
+	return {
+		url: env("PHPIPAM_URL"),
+		appId: env("PHPIPAM_APP_ID") ?? "wifi",
+		code: optionalSecret("PHPIPAM_API_CODE"),
+	};
+}
+
+function onOff(name: string, unset: boolean): boolean {
+	const value = env(name);
+	if (value === null) return unset;
+	if (value === "on") return true;
+	if (value === "off") return false;
+	throw new Error(`${name} must be "on" or "off" (got "${value}")`);
+}
+
+/**
+ * ROLE_EXPIRY, `on` or `off`: the 60 s loop that ends temporary roles
+ * (role.end-date). Unset: on everywhere, since it only writes the database.
+ */
+export function roleExpiryEnabled(): boolean {
+	return onOff("ROLE_EXPIRY", true);
+}
+
+/**
+ * NETWORK_READ, `on` or `off`: the half-hourly read of the house networks
+ * from phpIPAM. Unset: on, except in development and test, which seed
+ * site_networks themselves.
+ */
+export function networkReadEnabled(): boolean {
+	return onOff("NETWORK_READ", !isDevOrTest());
+}
+
 export function metricsPort(): number | null {
 	return parseMetricsPort(runtimeEnv.METRICS_PORT);
 }

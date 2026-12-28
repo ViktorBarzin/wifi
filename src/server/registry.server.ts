@@ -39,6 +39,7 @@ import { deviceKeys } from "#/lib/query-keys";
 import {
 	type ConflictKind,
 	type ConflictView,
+	type DeviceSummary,
 	type KnownDeviceView,
 	type MergeSuggestionView,
 	type PersonRef,
@@ -60,6 +61,7 @@ import {
 	people,
 	portChecks,
 	reservedNames,
+	roleRequests,
 	type SiteRow,
 	sightings,
 	siteReservations,
@@ -71,6 +73,10 @@ import {
 import type { Db, Tx } from "./db.server";
 import { wifiMetrics } from "./metrics.server";
 import { realtime } from "./realtime.server";
+import {
+	cancelOpenRequests,
+	moveOpenRequest,
+} from "./request-lifecycle.server";
 
 type Conn = Db | Tx;
 
@@ -165,7 +171,8 @@ async function loadSite(tx: Conn, id: string): Promise<SiteRow> {
 	return site ?? notFound(`no site ${id}`);
 }
 
-async function loadDevice(tx: Tx, id: string): Promise<KnownDeviceRow> {
+/** A Known device, locked for update; 404 when there is none. */
+export async function loadDevice(tx: Tx, id: string): Promise<KnownDeviceRow> {
 	if (!UUID.test(id)) notFound("no such device");
 	const [device] = await tx
 		.select()
@@ -691,19 +698,47 @@ export async function setName(
 
 // ------------------------------------------------- roles and owners
 
-/** Write a role and count it; false when it was already that role. */
-async function applyRole(
+/** What a role write may carry besides the role. */
+export interface RoleWriteExtra {
+	/** Make this person the owner in the same write. */
+	ownerId?: string;
+	/** Only requests.server.ts approveRequest passes this (role.end-date). */
+	temporary?: { endsAt: Date; fallback: Role | null };
+}
+
+/**
+ * The only writer of `known_devices.role`. Every call sets the temporary
+ * role's end and fallback from `extra.temporary`, so every write that is not
+ * an approval with an end date clears them (role.hand-change-cancels-end):
+ * a same-role hand write on a temporary device makes the role permanent. It
+ * writes when the role differs, the device has an end date, or `extra` sets
+ * an owner or an end date; it bumps every site and publishes. Returns
+ * whether the role changed; the caller counts it after commit.
+ */
+export async function applyRole(
 	tx: Tx,
 	device: KnownDeviceRow,
 	role: Role | null,
 	actor: Actor,
-	extra: { ownerId?: string } = {},
+	extra: RoleWriteExtra = {},
 ): Promise<boolean> {
 	const changed = device.role !== role;
-	if (!changed && extra.ownerId === undefined) return false;
+	if (
+		!changed &&
+		device.roleEndsAt === null &&
+		extra.ownerId === undefined &&
+		extra.temporary === undefined
+	)
+		return false;
 	await tx
 		.update(knownDevices)
-		.set({ role, ...extra, ...touched(actor) })
+		.set({
+			role,
+			...(extra.ownerId === undefined ? {} : { ownerId: extra.ownerId }),
+			roleEndsAt: extra.temporary?.endsAt ?? null,
+			roleFallback: extra.temporary?.fallback ?? null,
+			...touched(actor),
+		})
 		.where(eq(knownDevices.id, device.id));
 	await bumpSites(tx, "all", actor.source);
 	return changed;
@@ -785,6 +820,7 @@ export async function deleteDevice(
 	requireAdmin(actor);
 	await db.transaction(async (tx) => {
 		await loadDevice(tx, deviceId);
+		await cancelOpenRequests(tx, [deviceId], "the device was deleted");
 		await tx.delete(knownDevices).where(eq(knownDevices.id, deviceId));
 		await bumpSites(tx, "all", actor.source);
 	});
@@ -989,7 +1025,8 @@ export async function deletePerson(
 	});
 }
 
-async function personIn(
+/** personForUser inside a transaction. */
+export async function personIn(
 	tx: Tx,
 	sub: string,
 	displayName: string,
@@ -1065,7 +1102,9 @@ export async function claim(
 /**
  * On the device they are using, at any site, a person sets their own role or
  * guest, and becomes its owner if it had none (edit.own-role-self-service).
- * The caller finds the device from the request's address.
+ * The role has no end date, so the device's open request for that same role
+ * has nothing left to give and is cancelled. The caller finds the device
+ * from the request's address.
  */
 export async function setOwnRole(
 	db: Conn,
@@ -1083,13 +1122,24 @@ export async function setOwnRole(
 			device.ownerId === null
 				? { ownerId: (await personIn(tx, by, user.username)).id }
 				: {};
-		return applyRole(
+		const roleChanged = await applyRole(
 			tx,
 			device,
 			role,
 			{ by, admin: false, personId: null, source },
 			owner,
 		);
+		if (
+			role !== null &&
+			(await cancelOpenRequests(
+				tx,
+				[deviceId],
+				`${user.username} gave the device ${role} with no end date`,
+				role,
+			)) > 0
+		)
+			await publish(tx, source);
+		return roleChanged;
 	});
 	if (changed) wifiMetrics().roleChanges.inc();
 	return { changed };
@@ -1178,6 +1228,15 @@ export async function merge(
 			(source.lastSeenAt?.getTime() ?? 0) > (target.lastSeenAt?.getTime() ?? 0)
 				? source
 				: target;
+		// The target's temporary role survives only when its role does and the
+		// source does not hold that role for good; any other outcome is a hand
+		// change (role.hand-change-cancels-end).
+		const temporary =
+			role === target.role &&
+			!(source.role === role && source.roleEndsAt === null)
+				? { roleEndsAt: target.roleEndsAt, roleFallback: target.roleFallback }
+				: { roleEndsAt: null, roleFallback: null };
+		await moveOpenRequest(tx, sourceId, targetId);
 		await tx
 			.update(knownDevices)
 			.set({ name: null, tailnetNodeId: null })
@@ -1197,6 +1256,7 @@ export async function merge(
 				name: choice.name,
 				ownerId: choice.ownerId,
 				role,
+				...temporary,
 				tailnetNodeId: target.tailnetNodeId ?? source.tailnetNodeId,
 				lastSite: newer.lastSite,
 				lastSeenAt: newer.lastSeenAt,
@@ -1445,8 +1505,9 @@ export async function expireUnnamed(
 ): Promise<number> {
 	const cutoff = new Date(now.getTime() - RETENTION_MS).toISOString();
 	return db.transaction(async (tx) => {
-		const removed = await tx
-			.delete(knownDevices)
+		const expired = await tx
+			.select({ id: knownDevices.id })
+			.from(knownDevices)
 			.where(
 				and(
 					isNull(knownDevices.name),
@@ -1458,6 +1519,13 @@ export async function expireUnnamed(
 						where ${deviceMacs.deviceId} = ${knownDevices.id})`,
 				),
 			)
+			.for("update", { skipLocked: true });
+		if (expired.length === 0) return 0;
+		const ids = expired.map((d) => d.id);
+		await cancelOpenRequests(tx, ids, "the device was deleted");
+		const removed = await tx
+			.delete(knownDevices)
+			.where(inArray(knownDevices.id, ids))
 			.returning({ id: knownDevices.id });
 		if (removed.length > 0) await publish(tx, null);
 		return removed.length;
@@ -1658,7 +1726,7 @@ export async function listKnownDevices(
 		.innerJoin(deviceMacs, eq(deviceMacs.mac, portChecks.mac))
 		.where(inDevices)
 		.orderBy(desc(portChecks.checkedAt), asc(portChecks.mac));
-	const openRows = await db
+	const portRows = await db
 		.select({
 			mac: openPorts.mac,
 			port: openPorts.port,
@@ -1669,6 +1737,32 @@ export async function listKnownDevices(
 		.innerJoin(deviceMacs, eq(deviceMacs.mac, openPorts.mac))
 		.where(inDevices)
 		.orderBy(asc(openPorts.mac), asc(openPorts.port));
+	const openRows = await db
+		.select({
+			deviceId: roleRequests.deviceId,
+			id: roleRequests.id,
+			role: roleRequests.role,
+			endsAt: roleRequests.endsAt,
+			askedAt: roleRequests.askedAt,
+		})
+		.from(roleRequests)
+		.where(
+			and(
+				inArray(roleRequests.deviceId, deviceIds),
+				eq(roleRequests.status, "open"),
+			),
+		);
+	const openRequestOf = new Map(
+		openRows.map((r) => [
+			r.deviceId,
+			{
+				id: r.id,
+				role: r.role,
+				endsAt: isoOrNull(r.endsAt),
+				askedAt: iso(r.askedAt),
+			},
+		]),
+	);
 	const [tailnet] = await db
 		.select({ missing: tailnetSync.missingNodeIds })
 		.from(tailnetSync)
@@ -1689,8 +1783,8 @@ export async function listKnownDevices(
 	const reservedOf = group(reservedRows);
 	const blocksOf = group(blockRows);
 	const checksOf = group(checkRows);
-	const openByMac = new Map<string, typeof openRows>();
-	for (const row of openRows) {
+	const openByMac = new Map<string, typeof portRows>();
+	for (const row of portRows) {
 		const bucket = openByMac.get(row.mac) ?? [];
 		bucket.push(row);
 		openByMac.set(row.mac, bucket);
@@ -1745,7 +1839,59 @@ export async function listKnownDevices(
 				title: p.title,
 			})),
 		})),
+		roleEndsAt: isoOrNull(d.roleEndsAt),
+		roleFallback: d.roleFallback,
+		openRequest: openRequestOf.get(d.id) ?? null,
 	}));
+}
+
+/**
+ * A few fields of each of these devices, for request cards, their emails and
+ * lists. The label is the name; an unnamed device's is its first MAC and the
+ * hostname its newest sighting announced, as the admin device list shows it:
+ * `aa:00:00:00:00:07 ("newbie-tablet")`.
+ */
+export async function deviceSummaries(
+	db: Conn,
+	ids: readonly string[],
+): Promise<Map<string, DeviceSummary>> {
+	const valid = ids.filter((id) => UUID.test(id));
+	if (valid.length === 0) return new Map();
+	const rows = await db
+		.select({
+			device: knownDevices,
+			ownerName: people.name,
+			firstMac: sql<
+				string | null
+			>`(select ${deviceMacs.mac}::text from ${deviceMacs} where ${deviceMacs.deviceId} = ${knownDevices.id} order by ${deviceMacs.mac} limit 1)`,
+			hostname: sql<
+				string | null
+			>`(select ${sightings.hostname} from ${sightings}
+				join ${deviceMacs} on ${deviceMacs.mac} = ${sightings.mac}
+				where ${deviceMacs.deviceId} = ${knownDevices.id} and ${sightings.hostname} is not null
+				order by ${sightings.lastSeenAt} desc, ${sightings.mac} limit 1)`,
+		})
+		.from(knownDevices)
+		.leftJoin(people, eq(people.id, knownDevices.ownerId))
+		.where(inArray(knownDevices.id, valid));
+	return new Map(
+		rows.map(({ device: d, ownerName, firstMac, hostname }) => [
+			d.id,
+			{
+				id: d.id,
+				name: d.name,
+				label:
+					d.name ??
+					`${firstMac ?? d.id.slice(0, 8)}${hostname ? ` ("${hostname}")` : ""}`,
+				role: d.role,
+				roleEndsAt: isoOrNull(d.roleEndsAt),
+				roleFallback: d.roleFallback,
+				lastSite: d.lastSite,
+				lastSeenAt: isoOrNull(d.lastSeenAt),
+				ownerName,
+			},
+		]),
+	);
 }
 
 /** Every household person with how many devices they own, by name. */

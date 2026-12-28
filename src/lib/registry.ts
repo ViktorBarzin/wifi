@@ -120,6 +120,17 @@ export interface KnownDeviceView {
 	wouldBlock: WouldBlockView[];
 	/** One per checked MAC, newest check first (ports.show-admin). */
 	ports: PortCheckView[];
+	/** A temporary role's end (role.end-date); null: the role is permanent. */
+	roleEndsAt: string | null;
+	/** The role it falls back to at roleEndsAt; null with roleEndsAt set: guest. */
+	roleFallback: Role | null;
+	/** The device's open Role request (request.one-open-per-device). */
+	openRequest: {
+		id: number;
+		role: Role;
+		endsAt: string | null;
+		askedAt: string;
+	} | null;
 }
 
 export interface PersonView {
@@ -187,4 +198,84 @@ export interface ThisDeviceView {
 	mac: string;
 	site: string;
 	ip: string;
+}
+
+// ------------------------------------------------------ role requests
+
+/** The longest reason or note a request carries. */
+export const REQUEST_TEXT_MAX = 500;
+
+export const REQUEST_STATUSES = [
+	"open",
+	"approved",
+	"refused",
+	"replaced",
+	"cancelled",
+] as const;
+/** open: waiting for an admin; replaced: a newer request for the device took its place; cancelled: withdrawn, or the device was merged or deleted. */
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+/** A Known device in a few fields, for cards and lists. */
+export interface DeviceSummary {
+	id: string;
+	name: string | null;
+	/** The name, or the first MAC and the newest announced hostname. */
+	label: string;
+	role: Role | null;
+	roleEndsAt: string | null;
+	roleFallback: Role | null;
+	lastSite: string | null;
+	lastSeenAt: string | null;
+	ownerName: string | null;
+}
+
+/** One Role request (request.status-visible). */
+export interface RoleRequestView {
+	id: number;
+	status: RequestStatus;
+	deviceId: string | null;
+	/** The device's label (DeviceSummary) when asked; kept after a delete. */
+	deviceName: string;
+	/** null after the device was deleted. */
+	device: DeviceSummary | null;
+	requesterName: string;
+	requesterHasEmail: boolean;
+	/** Asked before being let into the registry (request.newcomer-admitted). */
+	newcomer: boolean;
+	/** The device's role when asked. */
+	fromRole: Role | null;
+	role: Role;
+	reason: string | null;
+	endsAt: string | null;
+	askedAt: string;
+	decidedAt: string | null;
+	decidedBy: string | null;
+	approvedRole: Role | null;
+	approvedEndsAt: string | null;
+	note: string | null;
+}
+
+/**
+ * The role a device falls back to when a temporary role is approved on it now
+ * (role.end-date): its role, or, when that role is itself temporary, the role
+ * it was to fall back to, so an earlier temporary role never becomes
+ * permanent. The server stores this; the request form and the admin card say it.
+ */
+export function fallbackAfterApproval(device: {
+	role: Role | null;
+	roleEndsAt: Date | string | null;
+	roleFallback: Role | null;
+}): Role | null {
+	return device.roleEndsAt === null ? device.role : device.roleFallback;
+}
+
+/** An admin's request card. */
+export interface AdminRequestCard extends RoleRequestView {
+	/** The device's would-block counts the asked role would allow. */
+	wouldBlockAllowed: {
+		site: string;
+		dst: string;
+		port: string;
+		count: number;
+	}[];
 }

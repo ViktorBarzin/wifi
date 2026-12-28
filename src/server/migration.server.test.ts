@@ -425,4 +425,54 @@ describe.skipIf(!adminUrl)("registry migrations on an empty database", () => {
 			await database.drop();
 		}
 	});
+	test("request.one-open-per-device: 0011 adds role requests, one open per device, and the temporary role columns", async () => {
+		if (!adminUrl) return;
+		const database = await migratedTestDatabase({
+			adminUrl,
+			migrationsFolder: drizzleDir,
+			lockKey: app.migrationLockKey,
+			prefix: "wifi_migrate_requests",
+		});
+		try {
+			const db = database.client;
+			expect(
+				await db`select id, last_read_at, last_error from network_sync`,
+			).toEqual([{ id: 1, last_read_at: null, last_error: null }]);
+			expect(await fails(db`insert into network_sync (id) values (2)`)).toBe(
+				true,
+			);
+			const [device]: { id: string }[] =
+				await db`insert into known_devices default values returning id`;
+			const ask = () => db`
+				insert into role_requests (device_id, device_name, requester_sub, requester_name, role)
+				values (${device?.id}, 'ipad', 'sub-1', 'Nina', 'storage')`;
+			await ask();
+			// A second open request for the device is refused; a decided one is not.
+			expect(await fails(ask())).toBe(true);
+			await db`update role_requests set status = 'replaced'`;
+			await ask();
+			// role_fallback needs role_ends_at (role.end-date).
+			expect(
+				await fails(
+					db`update known_devices set role_fallback = 'storage' where id = ${device?.id}`,
+				),
+			).toBe(true);
+			await db`update known_devices set role = 'storage', role_ends_at = now(), role_fallback = 'iot' where id = ${device?.id}`;
+			// Deleting the device keeps the history with no device.
+			await db`delete from known_devices where id = ${device?.id}`;
+			const left: { device_id: string | null; device_name: string }[] =
+				await db`select device_id, device_name from role_requests`;
+			expect(left).toEqual([
+				{ device_id: null, device_name: "ipad" },
+				{ device_id: null, device_name: "ipad" },
+			]);
+			expect(
+				await fails(
+					db`insert into site_networks (phpipam_subnet_id, cidr, kind, read_at) values (1, '10.0.20.0/24', 'zone', now())`,
+				),
+			).toBe(true);
+		} finally {
+			await database.drop();
+		}
+	});
 });

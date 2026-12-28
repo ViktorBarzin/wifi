@@ -7,6 +7,7 @@ import {
 	call,
 	claimFrom,
 	collectErrors,
+	openDevice,
 	portCheck,
 	signedInPage,
 	suggestMerge,
@@ -32,8 +33,11 @@ test("edit.claim-unowned: a member claims the unowned device they are on, and no
 		"claimer@example.com",
 	);
 	await expect(page.getByTestId("device-role")).toHaveText("guest");
+	await page.getByRole("link", { name: "My devices", exact: true }).click();
+	await expect(page).toHaveURL(/\/devices$/);
 	await expect(page.getByTestId("my-device")).toHaveCount(1);
 	await expect(page.getByTestId("my-device")).toContainText("(this device)");
+	await page.goto("/");
 
 	await addUser("second@example.com", [app.usersGroup]);
 	const other = await signedInPage(
@@ -63,7 +67,7 @@ test("edit.own-role-self-service: at a Sofia address a member gives the device t
 		"192.168.1.132",
 	);
 	const errors = collectErrors(page);
-	await expect(page.getByTestId("device-site")).toHaveText("sofia");
+	await expect(page.getByTestId("device-site")).toHaveText("Sofia");
 	await page
 		.getByRole("button", { name: "Give this device my role (storage)" })
 		.click();
@@ -97,7 +101,7 @@ test("edit.owner-names-merges: an owner renames their devices, sees a taken name
 		"192.168.1.134",
 	);
 	await claimFrom(sofia);
-	await london.reload();
+	await london.goto("/devices");
 	await expect(london.getByTestId("my-device")).toHaveCount(2);
 
 	const first = london
@@ -106,9 +110,12 @@ test("edit.owner-names-merges: an owner renames their devices, sees a taken name
 	await london.getByLabel("Name of aa:00:00:00:30:03").fill("owner-pixel");
 	await first.getByRole("button", { name: "Rename" }).click();
 	await expect(first).toContainText("owner-pixel");
-	await expect(london.getByTestId("device-name")).toHaveText(
-		"owner-pixel (calls itself Pixel-7)",
+	await london.goto("/");
+	await expect(london.getByTestId("device-name")).toHaveText("owner-pixel");
+	await expect(london.getByTestId("device-calls")).toHaveText(
+		"calls itself Pixel-7",
 	);
+	await london.goto("/devices");
 
 	const second = london
 		.getByTestId("my-device")
@@ -178,7 +185,9 @@ test("merge.no-role-gain: a member's merge of two devices with different roles l
 	await suggestion.getByRole("button", { name: "Merge" }).click();
 	await expect(london.getByTestId("suggestion")).toHaveCount(0);
 	await expect(london.getByTestId("device-role")).toHaveText("guest");
-	await expect(london.getByTestId("my-device")).toContainText("guest");
+	await london.goto("/devices");
+	await expect(london.getByTestId("my-device")).toHaveCount(1);
+	await expect(london.getByTestId("my-device-role")).toHaveText("guest");
 });
 
 test("merge.choose-survivor: an admin confirms a suggestion with its evidence and picks the role", async ({
@@ -213,8 +222,8 @@ test("merge.choose-survivor: an admin confirms a suggestion with its evidence an
 	).toHaveCount(0);
 
 	await page.goto("/admin");
-	const row = page.locator('[data-mac="aa:00:00:00:30:07"]');
-	await expect(row).toContainText("aa:00:00:00:30:08");
+	const detail = await openDevice(page, "aa:00:00:00:30:07");
+	await expect(detail).toContainText("aa:00:00:00:30:08");
 	await expect(page.getByLabel("Role of aa:00:00:00:30:07")).toHaveValue(
 		"media",
 	);
@@ -245,7 +254,7 @@ test("edit.admin-all: an admin changes a device's name, role, owner and tailnet 
 	);
 
 	await page.goto("/admin");
-	const row = page.locator('[data-mac="aa:00:00:00:30:09"]');
+	const row = await openDevice(page, "aa:00:00:00:30:09");
 	await page.getByLabel("Name of aa:00:00:00:30:09").fill("rpi-garage");
 	await row.getByRole("button", { name: "Rename" }).click();
 	await expect(row.getByTestId("device-title")).toHaveText("rpi-garage");
@@ -256,12 +265,15 @@ test("edit.admin-all: an admin changes a device's name, role, owner and tailnet 
 	await page.getByLabel("Owner of aa:00:00:00:30:09").selectOption({
 		label: "Anca",
 	});
-	await expect(row).toContainText("Anca's");
+	await expect(row.getByTestId("owner-line")).toHaveText("Anca's device");
 	await page.getByLabel("Tailnet node of aa:00:00:00:30:09").fill("42");
 	await row.getByRole("button", { name: "Link" }).click();
-	await expect(row).toContainText("tailnet node 42");
+	await expect(row.getByTestId("tailnet-line")).toContainText(
+		"tailnet node 42",
+	);
 
 	await page.reload();
+	await openDevice(page, "aa:00:00:00:30:09");
 	await expect(page.getByLabel("Name of aa:00:00:00:30:09")).toHaveValue(
 		"rpi-garage",
 	);
@@ -297,13 +309,20 @@ test("role.log-would-block: the devices page shows a device's would-block counts
 	});
 	await addUser("counter@example.com", [app.adminsGroup]);
 	const page = await signedInPage(browser, "counter@example.com", "/admin");
-	const row = page.locator('[data-mac="aa:00:00:00:30:0a"]');
-	await expect(row.getByTestId("would-block")).toContainText("7 connections");
+	await expect(
+		page
+			.locator('[data-mac="aa:00:00:00:30:0a"]')
+			.getByTestId("flag-would-block"),
+	).toHaveText("would block 7");
+	const row = await openDevice(page, "aa:00:00:00:30:0a");
 	await expect(row.getByTestId("would-block")).toContainText(
-		"london: 10.0.20.200 tcp/445 x7",
+		/7\s*connections in all/,
 	);
-	await expect(row.getByTestId("reservations")).toContainText("london pending");
-	await expect(row.getByTestId("last-seen")).toContainText("london");
+	await expect(row.getByTestId("would-block")).toContainText(
+		"7 to 10.0.20.200 tcp/445 in London",
+	);
+	await expect(row.getByTestId("reservations")).toContainText("London pending");
+	await expect(row.getByTestId("last-seen")).toContainText("London");
 });
 
 test("ports.show-admin: the devices page shows open ports with their last check, web ports as links to the page", async ({
@@ -321,9 +340,9 @@ test("ports.show-admin: the devices page shows open ports with their last check,
 	const page = await signedInPage(browser, "ports@example.com", "/admin");
 	const errors = collectErrors(page);
 
-	const ports = page
-		.locator('[data-mac="aa:00:00:00:30:20"]')
-		.getByTestId("ports");
+	const ports = (await openDevice(page, "aa:00:00:00:30:20")).getByTestId(
+		"ports",
+	);
 	const web = ports.getByRole("link", { name: "80 Printer Setup" });
 	await expect(web).toHaveAttribute("href", "http://192.168.8.150/");
 	await expect(web).toHaveAttribute("target", "_blank");
@@ -335,9 +354,9 @@ test("ports.show-admin: the devices page shows open ports with their last check,
 	await expect(ports.getByRole("link")).toHaveCount(2);
 	await expect(ports).toContainText("checked");
 
-	const none = page
-		.locator('[data-mac="aa:00:00:00:30:21"]')
-		.getByTestId("ports");
+	const none = (await openDevice(page, "aa:00:00:00:30:21")).getByTestId(
+		"ports",
+	);
 	await expect(none).toContainText("none open");
 	await expect(none).toContainText("checked");
 	expect(errors).toEqual([]);

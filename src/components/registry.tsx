@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
+import { Select } from "#/components/ui/select";
 import { deviceKeys } from "#/lib/query-keys";
 import type { SuggestionDevice } from "#/lib/registry";
 import { isRole, ROLES, type Role } from "#/lib/roles";
@@ -21,6 +22,44 @@ export function formatSeen(iso: string | null): string {
 	return iso === null
 		? "never"
 		: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+const MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const;
+
+/**
+ * `28 Dec, 14:05 UTC`: when something happened, in UTC so the server and the
+ * browser render the same text.
+ */
+export function formatWhen(iso: string): string {
+	const d = new Date(iso);
+	return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${iso.slice(11, 16)} UTC`;
+}
+
+/**
+ * `3 Jan`, with the year when it is not this year: an end date as its UTC
+ * day, so the server and browser agree. For a picked day (23:59 local) that
+ * is the day people meant at or east of UTC, but the day after west of it;
+ * a preset end that falls between local and UTC midnight shows a day off.
+ */
+export function formatEndDate(iso: string, now: Date = new Date()): string {
+	const d = new Date(iso);
+	const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+	return d.getUTCFullYear() === now.getUTCFullYear()
+		? day
+		: `${day} ${d.getUTCFullYear()}`;
 }
 
 export function deviceTitle(device: { name: string | null }): string {
@@ -48,9 +87,9 @@ export function RoleSelect({
 	onChange: (role: Role | null) => void;
 }) {
 	return (
-		<select
+		<Select
 			aria-label={label}
-			className="h-8 rounded-md border bg-background px-2 text-sm"
+			className="min-h-9 w-auto py-1 text-sm"
 			value={value ?? "guest"}
 			disabled={disabled}
 			onChange={(event) => {
@@ -64,7 +103,7 @@ export function RoleSelect({
 					{role}
 				</option>
 			))}
-		</select>
+		</Select>
 	);
 }
 
@@ -102,7 +141,7 @@ export function RenameForm({
 		>
 			<Input
 				aria-label={label}
-				className="h-8 w-44 font-mono text-xs"
+				className="min-h-9 w-48 font-mono text-sm"
 				placeholder="name"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
@@ -180,7 +219,7 @@ export function MergeForm({
 			: null;
 	return (
 		<form
-			className="flex flex-col gap-2 text-sm"
+			className="flex flex-col gap-3 text-[15px]"
 			onSubmit={(event) => {
 				event.preventDefault();
 				merge.mutate();
@@ -190,11 +229,11 @@ export function MergeForm({
 				Merge {describeDevice(source)} into {describeDevice(target)}.
 			</p>
 			<div className="flex flex-wrap items-center gap-2">
-				<label className="flex items-center gap-1">
+				<span className="flex items-center gap-2 font-semibold">
 					Name
-					<select
+					<Select
 						aria-label="Name to keep"
-						className="h-8 rounded-md border bg-background px-2"
+						className="min-h-9 w-auto py-1 text-sm"
 						value={name ?? ""}
 						onChange={(event) =>
 							setName(event.target.value === "" ? null : event.target.value)
@@ -205,13 +244,13 @@ export function MergeForm({
 								{n ?? "no name"}
 							</option>
 						))}
-					</select>
-				</label>
-				<label className="flex items-center gap-1">
+					</Select>
+				</span>
+				<span className="flex items-center gap-2 font-semibold">
 					Owner
-					<select
+					<Select
 						aria-label="Owner to keep"
-						className="h-8 rounded-md border bg-background px-2"
+						className="min-h-9 w-auto py-1 text-sm"
 						value={ownerId ?? ""}
 						onChange={(event) =>
 							setOwnerId(event.target.value === "" ? null : event.target.value)
@@ -222,10 +261,10 @@ export function MergeForm({
 								{o?.name ?? "nobody"}
 							</option>
 						))}
-					</select>
-				</label>
+					</Select>
+				</span>
 				{admin ? (
-					<span className="flex items-center gap-1">
+					<span className="flex items-center gap-2 font-semibold">
 						Role
 						<RoleSelect label="Role to keep" value={role} onChange={setRole} />
 					</span>

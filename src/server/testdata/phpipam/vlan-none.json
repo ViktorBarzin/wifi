@@ -1,0 +1,6 @@
+{
+	"code": 404,
+	"success": false,
+	"message": "No vlans configured",
+	"time": 0.001
+}

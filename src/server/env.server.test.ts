@@ -17,18 +17,25 @@ import {
 
 import { app } from "#/app.config";
 import {
+	adminEmails,
 	authConfig,
 	bucketSettings,
 	cloudAuthConfig,
 	cloudSettings,
 	connectionBudget,
 	isCloud,
+	mailOutbox,
+	networkReadEnabled,
+	phpipamSettings,
 	portChecksEnabled,
+	publicOrigin,
 	realtimeEnabled,
 	registryToken,
+	roleExpiryEnabled,
 	routerPollTimeoutMs,
 	routerTokens,
 	serviceInfo,
+	smtpSettings,
 	tailnetPushEnabled,
 	tailnetSettings,
 	telemetrySettings,
@@ -529,5 +536,95 @@ describe("bucket", () => {
 	])("S3_BUCKET without %s is a configuration error", (name) => {
 		setEnv({ ...bucket, [name]: undefined });
 		expect(() => bucketSettings()).toThrow(name);
+	});
+});
+
+describe("role requests: mail, phpIPAM and the two loops", () => {
+	test("request.email-admins: no SMTP_HOST, no mail server", () => {
+		setEnv({ SMTP_HOST: undefined });
+		expect(smtpSettings()).toBeNull();
+	});
+
+	test("request.email-admins: the mail server's settings, the password from a file, port 587 by default", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "wifi-smtp-"));
+		try {
+			await writeFile(join(dir, "pw"), "s3cret\n");
+			setEnv({
+				SMTP_HOST: "mailserver.mailserver.svc.cluster.local",
+				SMTP_PORT: undefined,
+				SMTP_TLS_SERVERNAME: "mail.viktorbarzin.me",
+				SMTP_USER: "noreply@viktorbarzin.me",
+				SMTP_PASSWORD: undefined,
+				SMTP_PASSWORD_FILE: join(dir, "pw"),
+			});
+			expect(smtpSettings()).toEqual({
+				host: "mailserver.mailserver.svc.cluster.local",
+				port: 587,
+				tlsServername: "mail.viktorbarzin.me",
+				user: "noreply@viktorbarzin.me",
+				password: "s3cret",
+			});
+			setEnv({ SMTP_PORT: "nope" });
+			expect(() => smtpSettings()).toThrow("SMTP_PORT");
+			setEnv({ SMTP_PORT: undefined, SMTP_USER: undefined });
+			expect(() => smtpSettings()).toThrow("SMTP_USER");
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("MAIL_OUTBOX is honoured only in development and test", () => {
+		setEnv({ MAIL_OUTBOX: "/tmp/outbox.jsonl", NODE_ENV: "test" });
+		expect(mailOutbox()).toBe("/tmp/outbox.jsonl");
+		setEnv({ NODE_ENV: "production" });
+		expect(mailOutbox()).toBeNull();
+	});
+
+	test("ADMIN_EMAILS is a comma list; PUBLIC_ORIGINS' first entry makes the links", () => {
+		setEnv({
+			ADMIN_EMAILS: " a@example.com, b@example.com ,",
+			PUBLIC_ORIGINS: "https://devices.viktorbarzin.me,https://other",
+		});
+		expect(adminEmails()).toEqual(["a@example.com", "b@example.com"]);
+		expect(publicOrigin()).toBe("https://devices.viktorbarzin.me");
+		setEnv({ ADMIN_EMAILS: undefined, PUBLIC_ORIGINS: undefined });
+		expect(adminEmails()).toEqual([]);
+		expect(publicOrigin()).toBeNull();
+	});
+
+	test("access.networks-from-inventory: phpIPAM's settings, app id wifi by default, nulls when unset", () => {
+		setEnv({
+			PHPIPAM_URL: "http://phpipam.phpipam.svc.cluster.local",
+			PHPIPAM_APP_ID: undefined,
+			PHPIPAM_API_CODE: "code",
+		});
+		expect(phpipamSettings()).toEqual({
+			url: "http://phpipam.phpipam.svc.cluster.local",
+			appId: "wifi",
+			code: "code",
+		});
+		setEnv({ PHPIPAM_URL: undefined, PHPIPAM_API_CODE: undefined });
+		expect(phpipamSettings()).toEqual({ url: null, appId: "wifi", code: null });
+	});
+
+	test.each<[string | undefined, string | undefined, boolean, boolean]>([
+		["production", undefined, true, true],
+		["development", undefined, true, false],
+		["test", undefined, true, false],
+		["test", "on", true, true],
+		["production", "off", false, false],
+	])(
+		"role.end-date, access.networks-from-inventory: NODE_ENV=%p, flags %p: expiry %p, network read %p",
+		(nodeEnv, value, expiry, read) => {
+			setEnv({ NODE_ENV: nodeEnv, ROLE_EXPIRY: value, NETWORK_READ: value });
+			expect(roleExpiryEnabled()).toBe(expiry);
+			expect(networkReadEnabled()).toBe(read);
+		},
+	);
+
+	test("any other flag value is a configuration error", () => {
+		setEnv({ ROLE_EXPIRY: "maybe", NETWORK_READ: "yes" });
+		expect(() => roleExpiryEnabled()).toThrow("ROLE_EXPIRY");
+		expect(() => networkReadEnabled()).toThrow("NETWORK_READ");
 	});
 });

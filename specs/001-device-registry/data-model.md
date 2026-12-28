@@ -127,31 +127,31 @@ Migration 0007 seeds the `london` site (192.168.8.0/24, `manage`, `enforce`, `ha
 
 ### `known_devices` (new columns)
 
-| Column          | Type               | Notes                                                                                                                                    |
-| --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `role_ends_at`  | timestamptz null   | set only by an approval with an end date (`role.end-date`)                                                                               |
-| `role_fallback` | `device_role` null | the role at approval time; null with `role_ends_at` set means guest. Every other role write clears both (`role.hand-change-cancels-end`) |
+| Column          | Type               | Notes                                                                                                                                                                                       |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `role_ends_at`  | timestamptz null   | set only by an approval with an end date (`role.end-date`)                                                                                                                                  |
+| `role_fallback` | `device_role` null | the role at approval time, or that role's own fallback when it was temporary; null with `role_ends_at` set means guest. Every other role write clears both (`role.hand-change-cancels-end`) |
 
 ### `role_requests`
 
-| Column                              | Type                                                        | Notes                                                                  |
-| ----------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `id`                                | bigserial PK                                                |                                                                        |
-| `device_id`                         | FK `known_devices` null                                     | `ON DELETE SET NULL`; deleting a device cancels its open request first |
-| `device_name`                       | text                                                        | the device's name or MAC when asked, for the history after a delete    |
-| `requester_sub`                     | text                                                        | the Authentik subject                                                  |
-| `requester_person_id`               | FK `people` null                                            | null for a newcomer until approval records them                        |
-| `requester_name`, `requester_email` | text, text null                                             | email null when only the placeholder is known                          |
-| `newcomer`                          | boolean                                                     | asked before being let in (`request.newcomer-admitted`)                |
-| `from_role`                         | `device_role` null                                          | the device's role when asked                                           |
-| `role`                              | `device_role`                                               | asked for (`request.any-role`)                                         |
-| `reason`                            | text null                                                   |                                                                        |
-| `ends_at`                           | timestamptz null                                            | asked-for end date                                                     |
-| `status`                            | enum `open`, `approved`, `refused`, `replaced`, `cancelled` |                                                                        |
-| `asked_at`, `decided_at`            | timestamptz, timestamptz null                               |                                                                        |
-| `decided_by`                        | text null                                                   | admin username                                                         |
-| `approved_role`, `approved_ends_at` | `device_role` null, timestamptz null                        | may differ from the ask (`request.admin-decides`)                      |
-| `note`                              | text null                                                   | the admin's note                                                       |
+| Column                              | Type                                                        | Notes                                                                                       |
+| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `id`                                | bigserial PK                                                |                                                                                             |
+| `device_id`                         | FK `known_devices` null                                     | `ON DELETE SET NULL`; deleting a device cancels its open request first                      |
+| `device_name`                       | text                                                        | the device's label when asked (name, else MAC and hostname), for the history after a delete |
+| `requester_sub`                     | text                                                        | the Authentik subject                                                                       |
+| `requester_person_id`               | FK `people` null                                            | null for a newcomer until approval records them                                             |
+| `requester_name`, `requester_email` | text, text null                                             | email null when only the placeholder is known                                               |
+| `newcomer`                          | boolean                                                     | asked before being let in (`request.newcomer-admitted`)                                     |
+| `from_role`                         | `device_role` null                                          | the device's role when asked                                                                |
+| `role`                              | `device_role`                                               | asked for (`request.any-role`)                                                              |
+| `reason`                            | text null                                                   |                                                                                             |
+| `ends_at`                           | timestamptz null                                            | asked-for end date                                                                          |
+| `status`                            | enum `open`, `approved`, `refused`, `replaced`, `cancelled` |                                                                                             |
+| `asked_at`, `decided_at`            | timestamptz, timestamptz null                               |                                                                                             |
+| `decided_by`                        | text null                                                   | admin username                                                                              |
+| `approved_role`, `approved_ends_at` | `device_role` null, timestamptz null                        | may differ from the ask (`request.admin-decides`)                                           |
+| `note`                              | text null                                                   | the admin's note                                                                            |
 
 Partial unique index on `device_id` where `status = 'open'` (`request.one-open-per-device`). A new request for a device sets the open one to `replaced` in the same transaction. A merge keeps the survivor's open request, or moves the merged-away device's when the survivor has none, and cancels the other.
 
