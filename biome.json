@@ -19,7 +19,8 @@
 			"!**/.changeset",
 			"!**/.specify",
 			"!**/.claude/skills",
-			"!**/.agents/skills"
+			"!**/.agents/skills",
+			"!**/docs/design"
 		]
 	},
 	"formatter": {
