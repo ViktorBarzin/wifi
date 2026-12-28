@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
 	Button,
+	buttonVariants,
 	Card,
 	CardContent,
 	CardDescription,
 	CardTitle,
+	cn,
 } from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { networkTitle } from "#/components/house-map";
@@ -76,13 +78,12 @@ function Home() {
 				title="This device is not on a home network"
 				action={
 					nav.member ? (
-						<Button
-							variant="outline"
-							nativeButton={false}
-							render={<Link to="/devices" />}
+						<Link
+							to="/devices"
+							className={buttonVariants({ variant: "outline" })}
 						>
 							See my devices
-						</Button>
+						</Link>
 					) : null
 				}
 				text={
@@ -142,15 +143,13 @@ function Home() {
 										hostNames={data.hostNames}
 									/>
 								</div>
-								<Button
-									className="mt-4"
-									nativeButton={false}
-									render={
-										<Link to="/request" search={{ device: here.device.id }} />
-									}
+								<Link
+									to="/request"
+									search={{ device: here.device.id }}
+									className={cn(buttonVariants(), "mt-4")}
 								>
 									Ask for another role
-								</Button>
+								</Link>
 							</CardContent>
 						</Card>
 					) : null}
@@ -184,10 +183,10 @@ function Landing({
 	here: ThisDeviceView | null;
 }) {
 	const signIn = (
-		<Button size="lg" nativeButton={false} render={<a href={nav.signInUrl} />}>
+		<a href={nav.signInUrl} className={buttonVariants({ size: "lg" })}>
 			<Icon name="user" size={18} />
 			Sign in
-		</Button>
+		</a>
 	);
 	if (!here)
 		return (
@@ -376,14 +375,14 @@ function Newcomer({ deviceId }: { deviceId: string }) {
 					Ask for a role for this device. An admin decides; approving also lets
 					you in.
 				</p>
-				<Button
-					className="mt-4"
-					nativeButton={false}
-					render={<Link to="/request" search={{ device: deviceId }} />}
+				<Link
+					to="/request"
+					search={{ device: deviceId }}
+					className={cn(buttonVariants(), "mt-4")}
 				>
 					<Icon name="key" size={18} />
 					Ask for a role
-				</Button>
+				</Link>
 			</CardContent>
 		</Card>
 	);

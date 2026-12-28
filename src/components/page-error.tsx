@@ -1,6 +1,6 @@
 import { Card, CardContent } from "@viktorbarzin/ui";
-import { Icon } from "#/components/icon";
 import { PageHeader } from "@viktorbarzin/ui/shell";
+import { Icon } from "#/components/icon";
 
 /** What a page shows when its loader fails, e.g. "admins only". */
 export function PageError({ title, error }: { title: string; error: unknown }) {

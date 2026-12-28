@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-	Button,
+	buttonVariants,
 	Card,
 	CardContent,
 	CardDescription,
@@ -74,10 +74,10 @@ function DevicesPage() {
 				title="My devices"
 				description="Devices you own, at any house. Each keeps its role wherever it goes."
 				actions={
-					<Button nativeButton={false} render={<Link to="/request" />}>
+					<Link to="/request" className={buttonVariants()}>
 						Ask for a role
 						<Icon name="arrow" size={18} />
-					</Button>
+					</Link>
 				}
 			/>
 			<div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_360px] md:gap-6">
@@ -170,14 +170,13 @@ function DeviceRow({
 						<RoleBadge role={device.role} />
 					</span>
 				</div>
-				<Button
-					size="sm"
-					variant="outline"
-					nativeButton={false}
-					render={<Link to="/request" search={{ device: device.id }} />}
+				<Link
+					to="/request"
+					search={{ device: device.id }}
+					className={buttonVariants({ variant: "outline", size: "sm" })}
 				>
 					Ask for a role
-				</Button>
+				</Link>
 			</div>
 			<p className="text-[15px]">
 				Last seen at{" "}
@@ -272,19 +271,16 @@ function PastRequests({ requests }: { requests: RoleRequestView[] }) {
 								{(r.status === "refused" || r.status === "cancelled") &&
 								r.deviceId ? (
 									<div>
-										<Button
-											size="sm"
-											variant="outline"
-											nativeButton={false}
-											render={
-												<Link
-													to="/request"
-													search={{ device: r.deviceId, role: r.role }}
-												/>
-											}
+										<Link
+											to="/request"
+											search={{ device: r.deviceId, role: r.role }}
+											className={buttonVariants({
+												variant: "outline",
+												size: "sm",
+											})}
 										>
 											Ask again
-										</Button>
+										</Link>
 									</div>
 								) : null}
 							</li>

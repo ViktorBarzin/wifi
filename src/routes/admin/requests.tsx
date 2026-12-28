@@ -3,6 +3,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import type { PendingRequestView } from "@viktorbarzin/auth";
 import {
 	Button,
+	buttonVariants,
 	Card,
 	CardContent,
 	CardDescription,
@@ -124,14 +125,10 @@ function RequestsPage() {
 						: "Nothing waiting. New requests appear here and in your email."
 				}
 				actions={
-					<Button
-						variant="outline"
-						nativeButton={false}
-						render={<Link to="/admin" />}
-					>
+					<Link to="/admin" className={buttonVariants({ variant: "outline" })}>
 						All devices
 						<Icon name="arrow" />
-					</Button>
+					</Link>
 				}
 			/>
 			<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Button, Field, FieldLabel } from "@viktorbarzin/ui";
+import { buttonVariants, cn, Field, FieldLabel } from "@viktorbarzin/ui";
 import { ModeSwitch } from "@viktorbarzin/ui/mode";
 import { SettingsSection } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
@@ -35,14 +35,15 @@ function AccountPage() {
 				}`}
 			>
 				{nav.signOutUrl ? (
-					<Button
-						variant="outline"
-						className="self-start max-md:min-h-11"
-						nativeButton={false}
-						render={<a href={nav.signOutUrl} />}
+					<a
+						href={nav.signOutUrl}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"self-start max-md:min-h-11",
+						)}
 					>
 						Sign out
-					</Button>
+					</a>
 				) : null}
 			</SettingsSection>
 			<SettingsSection title="Appearance">
