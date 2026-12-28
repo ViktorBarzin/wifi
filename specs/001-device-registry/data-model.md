@@ -127,45 +127,45 @@ Migration 0007 seeds the `london` site (192.168.8.0/24, `manage`, `enforce`, `ha
 
 ### `known_devices` (new columns)
 
-| Column          | Type             | Notes                                                                                                   |
-| --------------- | ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `role_ends_at`  | timestamptz null | set only by an approval with an end date (`role.end-date`)                                              |
+| Column          | Type               | Notes                                                                                                                                    |
+| --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `role_ends_at`  | timestamptz null   | set only by an approval with an end date (`role.end-date`)                                                                               |
 | `role_fallback` | `device_role` null | the role at approval time; null with `role_ends_at` set means guest. Every other role write clears both (`role.hand-change-cancels-end`) |
 
 ### `role_requests`
 
-| Column                          | Type                        | Notes                                                                                     |
-| ------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
-| `id`                            | bigserial PK                |                                                                                           |
-| `device_id`                     | FK `known_devices` null     | `ON DELETE SET NULL`; deleting a device cancels its open request first                   |
-| `device_name`                   | text                        | the device's name or MAC when asked, for the history after a delete                       |
-| `requester_sub`                 | text                        | the Authentik subject                                                                     |
-| `requester_person_id`           | FK `people` null            | null for a newcomer until approval records them                                          |
-| `requester_name`, `requester_email` | text, text null         | email null when only the placeholder is known                                             |
-| `newcomer`                      | boolean                     | asked before being let in (`request.newcomer-admitted`)                                   |
-| `from_role`                     | `device_role` null          | the device's role when asked                                                              |
-| `role`                          | `device_role`               | asked for (`request.any-role`)                                                            |
-| `reason`                        | text null                   |                                                                                           |
-| `ends_at`                       | timestamptz null            | asked-for end date                                                                        |
-| `status`                        | enum `open`, `approved`, `refused`, `replaced`, `cancelled` |                                                   |
-| `asked_at`, `decided_at`        | timestamptz, timestamptz null |                                                                                         |
-| `decided_by`                    | text null                   | admin username                                                                            |
-| `approved_role`, `approved_ends_at` | `device_role` null, timestamptz null | may differ from the ask (`request.admin-decides`)                         |
-| `note`                          | text null                   | the admin's note                                                                          |
+| Column                              | Type                                                        | Notes                                                                  |
+| ----------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `id`                                | bigserial PK                                                |                                                                        |
+| `device_id`                         | FK `known_devices` null                                     | `ON DELETE SET NULL`; deleting a device cancels its open request first |
+| `device_name`                       | text                                                        | the device's name or MAC when asked, for the history after a delete    |
+| `requester_sub`                     | text                                                        | the Authentik subject                                                  |
+| `requester_person_id`               | FK `people` null                                            | null for a newcomer until approval records them                        |
+| `requester_name`, `requester_email` | text, text null                                             | email null when only the placeholder is known                          |
+| `newcomer`                          | boolean                                                     | asked before being let in (`request.newcomer-admitted`)                |
+| `from_role`                         | `device_role` null                                          | the device's role when asked                                           |
+| `role`                              | `device_role`                                               | asked for (`request.any-role`)                                         |
+| `reason`                            | text null                                                   |                                                                        |
+| `ends_at`                           | timestamptz null                                            | asked-for end date                                                     |
+| `status`                            | enum `open`, `approved`, `refused`, `replaced`, `cancelled` |                                                                        |
+| `asked_at`, `decided_at`            | timestamptz, timestamptz null                               |                                                                        |
+| `decided_by`                        | text null                                                   | admin username                                                         |
+| `approved_role`, `approved_ends_at` | `device_role` null, timestamptz null                        | may differ from the ask (`request.admin-decides`)                      |
+| `note`                              | text null                                                   | the admin's note                                                       |
 
 Partial unique index on `device_id` where `status = 'open'` (`request.one-open-per-device`). A new request for a device sets the open one to `replaced` in the same transaction. A merge keeps the survivor's open request, or moves the merged-away device's when the survivor has none, and cancels the other.
 
 ### `site_networks`
 
-| Column               | Type          | Notes                                                                 |
-| -------------------- | ------------- | --------------------------------------------------------------------- |
-| `phpipam_subnet_id`  | integer PK    |                                                                       |
-| `site_name`          | text null     | the phpIPAM section name (Sofia, London, Valchedrym, Mladost 3); null for the tailnet |
-| `cidr`               | cidr          |                                                                       |
-| `kind`               | enum `home`, `guest`, `iot`, `management`, `servers`, `cameras`, `tailnet` | from `custom_registry_kind` |
-| `vlan`               | integer null  |                                                                       |
-| `description`        | text          | phpIPAM's description                                                 |
-| `read_at`            | timestamptz   |                                                                       |
+| Column              | Type                                                                       | Notes                                                                                 |
+| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `phpipam_subnet_id` | integer PK                                                                 |                                                                                       |
+| `site_name`         | text null                                                                  | the phpIPAM section name (Sofia, London, Valchedrym, Mladost 3); null for the tailnet |
+| `cidr`              | cidr                                                                       |                                                                                       |
+| `kind`              | enum `home`, `guest`, `iot`, `management`, `servers`, `cameras`, `tailnet` | from `custom_registry_kind`                                                           |
+| `vlan`              | integer null                                                               |                                                                                       |
+| `description`       | text                                                                       | phpIPAM's description                                                                 |
+| `read_at`           | timestamptz                                                                |                                                                                       |
 
 A read replaces the whole table in one transaction. One row in `network_sync` (`id` = 1) keeps `last_read_at`, `last_error` and `last_error_at` (`access.networks-from-inventory`).
 
