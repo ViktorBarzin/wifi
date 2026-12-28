@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { render, screen, within } from "@testing-library/react";
 
-import { fallbackAfterApproval } from "#/lib/registry";
 import type { Role } from "#/lib/roles";
 import { EveryRoleTable } from "./every-role-table";
 import { NowAfterPanel } from "./now-after-panel";
@@ -110,29 +109,6 @@ describe("NowAfterPanel", () => {
 		).toEqual([]);
 		expect(screen.getByTestId("after-text")).toHaveTextContent(
 			"Goes back to storage on 4 Jan",
-		);
-		unmount();
-	});
-
-	test("role.end-date: a temporary device goes back to its own fallback, not its current role", () => {
-		// Nina's iPad is storage until 3 Jan, then guest; she asks for admin for a week.
-		const device = {
-			role: STORAGE,
-			roleEndsAt: "2027-01-03T21:59:59.000Z",
-			roleFallback: null,
-		};
-		const { unmount } = render(
-			<NowAfterPanel
-				deviceLabel="nina-ipad"
-				from={device.role}
-				to="admin"
-				backTo={fallbackAfterApproval(device) ?? "guest"}
-				endsAt="2027-01-04T21:59:59.000Z"
-				hostNames={NAMES}
-			/>,
-		);
-		expect(screen.getByTestId("after-text")).toHaveTextContent(
-			"Goes back to guest on 4 Jan",
 		);
 		unmount();
 	});

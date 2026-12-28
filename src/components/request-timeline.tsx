@@ -1,15 +1,15 @@
-import { formatEndDate, formatWhen } from "#/components/registry";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import type { RequestStatus, RoleRequestView } from "#/lib/registry";
+import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import { RoleBadge } from "./role-badge";
 
 /** "until 4 Jan" or "with no end date". */
-export function endText(endsAt: string | null): string {
+export function endText(endsAt: string | null, timeZone: string): string {
 	return endsAt === null
 		? "with no end date"
-		: `until ${formatEndDate(endsAt)}`;
+		: `until ${formatEndDate(endsAt, timeZone)}`;
 }
 
 const STATUS: Record<
@@ -31,9 +31,9 @@ interface Step {
 }
 
 /** The three steps of a request: asked, waiting, decided. */
-export function requestSteps(r: RoleRequestView): Step[] {
+export function requestSteps(r: RoleRequestView, timeZone: string): Step[] {
 	const asked: Step = {
-		title: `Asked ${formatWhen(r.askedAt)}`,
+		title: `Asked ${formatWhen(r.askedAt, timeZone)}`,
 		detail: "We emailed the admins.",
 		quote: r.reason,
 		state: "done",
@@ -44,7 +44,7 @@ export function requestSteps(r: RoleRequestView): Step[] {
 		detail: open ? "An admin approves, changes or refuses it." : null,
 		state: open ? "now" : "done",
 	};
-	const when = r.decidedAt ? `, ${formatWhen(r.decidedAt)}` : "";
+	const when = r.decidedAt ? `, ${formatWhen(r.decidedAt, timeZone)}` : "";
 	let decision: Step;
 	switch (r.status) {
 		case "open":
@@ -58,7 +58,7 @@ export function requestSteps(r: RoleRequestView): Step[] {
 			break;
 		case "approved":
 			decision = {
-				title: `Approved: ${r.approvedRole ?? r.role} ${endText(r.approvedEndsAt)}`,
+				title: `Approved: ${r.approvedRole ?? r.role} ${endText(r.approvedEndsAt, timeZone)}`,
 				detail: `By ${r.decidedBy ?? "an admin"}${when}`,
 				quote: r.note,
 				state: "done",
@@ -75,7 +75,7 @@ export function requestSteps(r: RoleRequestView): Step[] {
 		case "replaced":
 			decision = {
 				title: "Replaced by a newer request",
-				detail: r.decidedAt ? formatWhen(r.decidedAt) : null,
+				detail: r.decidedAt ? formatWhen(r.decidedAt, timeZone) : null,
 				state: "done",
 			};
 			break;
@@ -89,7 +89,7 @@ export function requestSteps(r: RoleRequestView): Step[] {
 						}
 					: {
 							title: "Withdrawn",
-							detail: r.decidedAt ? formatWhen(r.decidedAt) : null,
+							detail: r.decidedAt ? formatWhen(r.decidedAt, timeZone) : null,
 							state: "done",
 						};
 			break;
@@ -109,8 +109,9 @@ export function RequestTimeline({
 	request: RoleRequestView;
 	onWithdraw?: () => void;
 }) {
+	const timeZone = useTimeZone();
 	const status = STATUS[request.status];
-	const steps = requestSteps(request);
+	const steps = requestSteps(request, timeZone);
 	return (
 		<div
 			data-testid="request-timeline"
@@ -122,7 +123,7 @@ export function RequestTimeline({
 				<RoleBadge role={request.role} />
 				<span>
 					for <b className="[overflow-wrap:anywhere]">{request.deviceName}</b>{" "}
-					{endText(request.endsAt)}
+					{endText(request.endsAt, timeZone)}
 				</span>
 				<Badge tone={status.tone} className="ml-auto text-xs">
 					{status.label}

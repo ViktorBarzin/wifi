@@ -5,6 +5,9 @@ import {
 	type Page,
 } from "@playwright/test";
 
+import { formatEndDate } from "../src/lib/time-zone";
+import { E2E_TIME_ZONE } from "./time-zone";
+
 const control = `http://127.0.0.1:${process.env.E2E_CONTROL_PORT}`;
 
 export async function call(
@@ -152,26 +155,9 @@ export async function seedNetworks(
 	});
 }
 
-/** An end date's day as the app writes it: "3 Jan", with the year when it is not this year. */
+/** An end date's day as the app writes it in the e2e browser's zone: "3 Jan", with the year when it is not this year. */
 export function endDay(at: Date, now: Date = new Date()): string {
-	const months = [
-		"Jan",
-		"Feb",
-		"Mar",
-		"Apr",
-		"May",
-		"Jun",
-		"Jul",
-		"Aug",
-		"Sep",
-		"Oct",
-		"Nov",
-		"Dec",
-	];
-	const day = `${at.getUTCDate()} ${months[at.getUTCMonth()]}`;
-	return at.getUTCFullYear() === now.getUTCFullYear()
-		? day
-		: `${day} ${at.getUTCFullYear()}`;
+	return formatEndDate(at.toISOString(), E2E_TIME_ZONE, now);
 }
 
 export type EndChoice = "No end" | "1 day" | "1 week" | "1 month";
@@ -250,10 +236,4 @@ export async function endDatePassed(mac: string): Promise<void> {
 /** A device name an admin gave earlier, written straight to the registry. */
 export async function nameDevice(mac: string, name: string): Promise<void> {
 	await call("/name", { mac, name });
-}
-
-/** A time as the app writes it: "28 Dec, 14:32 UTC". */
-export function whenText(iso: string): string {
-	const d = new Date(iso);
-	return `${endDay(d, d)}, ${d.toISOString().slice(11, 16)} UTC`;
 }

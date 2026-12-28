@@ -17,4 +17,11 @@ describe("addsText", () => {
 			"Adds nothing to what admin reaches",
 		);
 	});
+
+	test("access.role-compare: several destinations read as a list, since each label holds commas", () => {
+		const names = { ...NAMES, "192.168.1.127": "proxmox" };
+		expect(addsText("guest", "infra-ha", names)).toBe(
+			"Adds proxmox: NFS backups; server host: journal upload, vacuum camera, history database; and cluster API: starting and stopping the vacuum camera",
+		);
+	});
 });

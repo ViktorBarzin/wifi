@@ -7,12 +7,13 @@ import { app } from "#/app.config";
 import { EmptyState } from "#/components/empty-state";
 import { PageError } from "#/components/page-error";
 import { PageHeader } from "#/components/page-header";
-import { ErrorText, formatWhen, writeHeaders } from "#/components/registry";
+import { ErrorText, writeHeaders } from "#/components/registry";
 import { Button } from "#/components/ui/button";
 import { Card, CardLead, CardTitle } from "#/components/ui/card";
 import { Icon } from "#/components/ui/icon";
 import { deviceKeys } from "#/lib/query-keys";
 import type { AdminRequestCard } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import {
 	approveAccessRequest,
 	getAccessStatus,
@@ -232,6 +233,7 @@ function WaitingToBeLetIn({
 	requests: PendingRequestView[];
 	error: Error | null;
 }) {
+	const timeZone = useTimeZone();
 	const queryClient = useQueryClient();
 	const [busy, setBusy] = useState<string | null>(null);
 	const approve = useMutation({
@@ -274,7 +276,7 @@ function WaitingToBeLetIn({
 										: ""}
 								</p>
 								<p className="text-sm text-muted-foreground">
-									Signed in {formatWhen(request.requestedAt)}
+									Signed in {formatWhen(request.requestedAt, timeZone)}
 								</p>
 							</div>
 							<Button

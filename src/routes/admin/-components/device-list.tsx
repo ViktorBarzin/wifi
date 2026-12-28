@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { formatEndDate, formatWhen } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
 import { Badge } from "#/components/ui/badge";
 import { Icon } from "#/components/ui/icon";
@@ -9,6 +8,7 @@ import { Select } from "#/components/ui/select";
 import { siteLabel } from "#/lib/access";
 import type { KnownDeviceView, PersonView } from "#/lib/registry";
 import { isRole, ROLES_BY_ACCESS } from "#/lib/roles";
+import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import {
 	type DeviceFilters,
@@ -112,7 +112,13 @@ export function DeviceFilterBar({
 	);
 }
 
-function RowFlags({ device }: { device: KnownDeviceView }) {
+function RowFlags({
+	device,
+	timeZone,
+}: {
+	device: KnownDeviceView;
+	timeZone: string;
+}) {
 	const blocked = wouldBlockTotal(device);
 	if (device.roleEndsAt === null && !device.openRequest && blocked === 0)
 		return null;
@@ -120,7 +126,7 @@ function RowFlags({ device }: { device: KnownDeviceView }) {
 		<span className="flex flex-wrap justify-end gap-1">
 			{device.roleEndsAt !== null ? (
 				<Badge tone="amber" className="text-xs" data-testid="flag-temporary">
-					until {formatEndDate(device.roleEndsAt)}
+					until {formatEndDate(device.roleEndsAt, timeZone)}
 				</Badge>
 			) : null}
 			{device.openRequest ? (
@@ -142,9 +148,11 @@ function RowFlags({ device }: { device: KnownDeviceView }) {
 	);
 }
 
-function rowMeta(d: KnownDeviceView): string {
+function rowMeta(d: KnownDeviceView, timeZone: string): string {
 	const seen =
-		d.lastSeenAt === null ? "not seen yet" : `seen ${formatWhen(d.lastSeenAt)}`;
+		d.lastSeenAt === null
+			? "not seen yet"
+			: `seen ${formatWhen(d.lastSeenAt, timeZone)}`;
 	if (d.name === null) {
 		const host = d.sightings.find((s) => s.hostname)?.hostname;
 		const owner = d.owner ? `${d.owner.name}, ` : "";
@@ -174,6 +182,7 @@ export function DeviceList({
 	siteOrder: readonly string[];
 	detail?: ReactNode;
 }) {
+	const timeZone = useTimeZone();
 	const shown = devices.filter((d) => matchesDevice(d, filters));
 	const groups = groupByHouse(shown, siteOrder);
 	return (
@@ -226,10 +235,10 @@ export function DeviceList({
 											</span>
 											<span className="row-span-2 flex flex-col items-end gap-1">
 												<RoleBadge role={d.role} />
-												<RowFlags device={d} />
+												<RowFlags device={d} timeZone={timeZone} />
 											</span>
 											<span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-												{rowMeta(d)}
+												{rowMeta(d, timeZone)}
 											</span>
 										</button>
 										{selected && detail ? (

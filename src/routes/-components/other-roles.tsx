@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { RoleBadge } from "#/components/role-badge";
-import { destinationLabel } from "#/components/role-reach-list";
+import { destinationList } from "#/components/role-reach-list";
 import { Icon } from "#/components/ui/icon";
 import {
 	addsNothing,
@@ -18,7 +18,8 @@ export const ASKABLE_ROLES: readonly Role[] = [...ROLES_BY_ACCESS]
 
 /**
  * What moving from one role to another adds, in words
- * (access.role-compare): "Adds file-server: file shares".
+ * (access.role-compare): "Adds file-server: file shares", or for several
+ * "Adds a: x; b: y, z; and c: w".
  */
 export function addsText(
 	from: RoleOrGuest,
@@ -28,7 +29,7 @@ export function addsText(
 	if (addsNothing(to)) return "Adds nothing beyond the basics today";
 	const { adds } = compareRoles(from, to, names);
 	if (adds.length === 0) return `Adds nothing to what ${from} reaches`;
-	return `Adds ${adds.map(destinationLabel).join(", ")}`;
+	return `Adds ${destinationList(adds)}`;
 }
 
 /**

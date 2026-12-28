@@ -1,6 +1,8 @@
 import { createServer } from "node:net";
 import { defineConfig, devices } from "@playwright/test";
 
+import { E2E_TIME_ZONE } from "./e2e/time-zone";
+
 /**
  * End-to-end tests against the BUILT server (`bun run build` first) with a
  * real Postgres (TEST_DATABASE_URL) and the mock Authentik, started by
@@ -41,6 +43,7 @@ export default defineConfig({
 	use: {
 		baseURL: `http://127.0.0.1:${port}`,
 		trace: "retain-on-failure",
+		timezoneId: E2E_TIME_ZONE,
 	},
 	projects: [
 		{

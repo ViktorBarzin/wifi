@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { app } from "../src/app.config";
+import { formatWhen } from "../src/lib/time-zone";
 import {
 	addDevice,
 	addUser,
@@ -10,8 +11,8 @@ import {
 	type SeedNetwork,
 	seedNetworks,
 	signedInPage,
-	whenText,
 } from "./fixtures";
+import { E2E_TIME_ZONE } from "./time-zone";
 
 /**
  * Roles and networks (spec US10): what each role reaches by name, each
@@ -305,7 +306,7 @@ test("US10.4 access.networks-from-inventory: when the address inventory cannot b
 		"This page shows the networks from the read before.",
 	);
 	await expect(page.getByTestId("networks-read-at")).toHaveText(
-		`Networks read from the address inventory ${whenText(readAt.toISOString())}.`,
+		`Networks read from the address inventory ${formatWhen(readAt.toISOString(), E2E_TIME_ZONE)}.`,
 	);
 	await expect(page.getByTestId("grid-row")).toHaveCount(NETWORKS.length);
 	await expect(row(page, 102)).toContainText("10.0.20.0/24");

@@ -256,4 +256,54 @@ describe.skipIf(!adminUrl)("grant host names", () => {
 			"192.168.1.13": "file-server",
 		});
 	});
+
+	/** A Known device with one MAC, named or not; returns its id. */
+	async function device(name: string | null, mac: string): Promise<string> {
+		const [row]: { id: string }[] =
+			await database.client`insert into known_devices (name) values (${name}) returning id`;
+		if (!row) throw new Error("no device");
+		await database.client`insert into device_macs (mac, device_id) values (${mac}, ${row.id})`;
+		return row.id;
+	}
+	const reserve = (id: string, mac: string, site: string, ip: string) =>
+		database.client`insert into site_reservations (mac, site, ip, source, device_id)
+			values (${mac}, ${site}, ${ip}, 'registry', ${id})`;
+	const sight = (mac: string, site: string, ip: string, at: Date) =>
+		database.client`insert into sightings (mac, site, ip, last_seen_at)
+			values (${mac}, ${site}, ${ip}, ${at})`;
+
+	test("access.role-reaches-by-name: a named device's reservation names an address first, the lowest site winning; else its newest named sighting", async () => {
+		const T3 = new Date("2026-12-28T11:00:00Z");
+		// 192.168.1.127: reserved at both sites, and seen later on a third device.
+		const sofia = await device("proxmox-sofia", "c8:00:00:00:00:02");
+		await reserve(sofia, "c8:00:00:00:00:02", "sofia", "192.168.1.127");
+		const london = await device("proxmox", "c8:00:00:00:00:03");
+		await reserve(london, "c8:00:00:00:00:03", "london", "192.168.1.127");
+		await device("seen-later", "c8:00:00:00:00:04");
+		await sight("c8:00:00:00:00:04", "london", "192.168.1.127", T3);
+		// 192.168.1.13: an unnamed device's reservation does not count; of the
+		// named devices seen there the newest wins, an unnamed newer one aside.
+		const nameless = await device(null, "c8:00:00:00:00:05");
+		await reserve(nameless, "c8:00:00:00:00:05", "london", "192.168.1.13");
+		await device("file-server-2", "c8:00:00:00:00:06");
+		await sight("c8:00:00:00:00:06", "london", "192.168.1.13", T2);
+		await device(null, "c8:00:00:00:00:07");
+		await sight("c8:00:00:00:00:07", "london", "192.168.1.13", T3);
+
+		expect(await grantHostNames(db())).toEqual({
+			"192.168.1.127": "proxmox",
+			"192.168.1.13": "file-server-2",
+		});
+	});
+
+	test("access.role-reaches-by-name: naming the grant hosts takes at most two queries, however many hosts there are", async () => {
+		let queries = 0;
+		const counted = drizzle({
+			client: database.client,
+			schema,
+			logger: { logQuery: () => void queries++ },
+		});
+		await grantHostNames(counted);
+		expect(queries).toBeLessThanOrEqual(2);
+	});
 });

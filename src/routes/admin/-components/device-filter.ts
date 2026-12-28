@@ -2,10 +2,10 @@
  * The admin device list's search, filters and house groups (mock D "All
  * devices"). Pure and client-safe, so it is tested without a browser.
  */
-import { formatEndDate } from "#/components/registry";
 import { siteLabel } from "#/lib/access";
 import type { KnownDeviceView } from "#/lib/registry";
 import { ROLE_SUMMARY, type Role } from "#/lib/roles";
+import { formatEndDate } from "#/lib/time-zone";
 
 /** "" means any. `house` is a site id or "none" (never seen); `owner` a person id or "none". */
 export interface DeviceFilters {
@@ -114,8 +114,9 @@ export function wouldBlockTotal(d: KnownDeviceView): number {
  */
 export function roleNote(
 	d: Pick<KnownDeviceView, "role" | "roleEndsAt" | "roleFallback">,
+	timeZone: string,
 ): string {
 	const role = d.role ?? "guest";
 	if (d.roleEndsAt === null) return `${ROLE_SUMMARY[role]}.`;
-	return `Temporary: ${role} until ${formatEndDate(d.roleEndsAt)}, then back to ${d.roleFallback ?? "guest"}. Changing the role here cancels the end date.`;
+	return `Temporary: ${role} until ${formatEndDate(d.roleEndsAt, timeZone)}, then back to ${d.roleFallback ?? "guest"}. Changing the role here cancels the end date.`;
 }

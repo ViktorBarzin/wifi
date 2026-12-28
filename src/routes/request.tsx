@@ -7,7 +7,7 @@ import { EmptyState } from "#/components/empty-state";
 import { EndDatePicker } from "#/components/end-date-picker";
 import { NowAfterPanel } from "#/components/now-after-panel";
 import { PageHeader } from "#/components/page-header";
-import { ErrorText, formatEndDate, writeHeaders } from "#/components/registry";
+import { ErrorText, writeHeaders } from "#/components/registry";
 import { endText, RequestTimeline } from "#/components/request-timeline";
 import { RoleBadge } from "#/components/role-badge";
 import { TemporaryRole } from "#/components/temporary-role";
@@ -25,6 +25,7 @@ import {
 	type RoleRequestView,
 } from "#/lib/registry";
 import { ROLE_SUMMARY, ROLES, type Role } from "#/lib/roles";
+import { formatEndDate, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import { setOwnRole } from "#/server/registry.functions";
 import {
@@ -92,6 +93,7 @@ function hasForGood(device: DeviceSummary, role: Role): boolean {
 }
 
 function RequestForm({ page }: { page: RequestPage }) {
+	const timeZone = useTimeZone();
 	const search = Route.useSearch();
 	const queryClient = useQueryClient();
 	const [deviceId, setDeviceId] = useState(() =>
@@ -201,7 +203,7 @@ function RequestForm({ page }: { page: RequestPage }) {
 									{openIsMine
 										? "This replaces your open request"
 										: `This replaces ${open.requesterName}'s open request`}
-									: {open.role} {endText(open.endsAt)}.
+									: {open.role} {endText(open.endsAt, timeZone)}.
 								</p>
 							) : null}
 						</fieldset>
@@ -333,8 +335,9 @@ function RequestForm({ page }: { page: RequestPage }) {
 								data-testid="request-sent"
 								className="rounded-sm bg-mint px-3 py-2 text-[15px] text-leaf"
 							>
-								Sent: {sent.role} for {sent.deviceName} {endText(sent.endsAt)}.
-								It shows below until an admin decides.
+								Sent: {sent.role} for {sent.deviceName}{" "}
+								{endText(sent.endsAt, timeZone)}. It shows below until an admin
+								decides.
 							</p>
 						) : null}
 						<ErrorText error={ask.error} />
@@ -358,6 +361,7 @@ function DeviceOption({
 	checked: boolean;
 	onPick: () => void;
 }) {
+	const timeZone = useTimeZone();
 	const d = entry.device;
 	const blocked = entry.blocked !== null;
 	return (
@@ -391,7 +395,7 @@ function DeviceOption({
 					<RoleBadge role={d.role} />
 					{d.roleEndsAt !== null ? (
 						<span data-testid="temporary-role">
-							until {formatEndDate(d.roleEndsAt)}, then{" "}
+							until {formatEndDate(d.roleEndsAt, timeZone)}, then{" "}
 							{d.roleFallback ?? "guest"}
 						</span>
 					) : null}

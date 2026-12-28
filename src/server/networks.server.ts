@@ -15,7 +15,7 @@
  * second copy of any address.
  */
 import { getLogger } from "@viktorbarzin/log";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -320,33 +320,38 @@ export function unnamedGrantHosts(): string[] {
 /**
  * The registry name of each unnamed one-address grant destination: the named
  * Known device whose Site reservation holds it, else the one whose newest
- * sighting does. An address no named device holds is left out.
+ * sighting does. An address no named device holds is left out. Two queries
+ * at most, however many such destinations the grants list.
  */
 export async function grantHostNames(db: Conn): Promise<HostNames> {
 	const names: Record<string, string> = {};
-	for (const ip of unnamedGrantHosts()) {
-		const [reserved] = await db
-			.select({ name: knownDevices.name })
-			.from(siteReservations)
-			.innerJoin(knownDevices, eq(knownDevices.id, siteReservations.deviceId))
-			.where(
-				sql`${siteReservations.ip} = ${ip}::inet and ${knownDevices.name} is not null`,
-			)
-			.orderBy(asc(siteReservations.site))
-			.limit(1);
-		const [seen] = reserved
-			? [reserved]
-			: await db
-					.select({ name: knownDevices.name })
-					.from(sightings)
-					.innerJoin(deviceMacs, eq(deviceMacs.mac, sightings.mac))
-					.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
-					.where(
-						sql`${sightings.ip} = ${ip}::inet and ${knownDevices.name} is not null`,
-					)
-					.orderBy(desc(sightings.lastSeenAt))
-					.limit(1);
-		if (seen?.name) names[ip] = seen.name;
-	}
+	const reserved = await db
+		.selectDistinctOn([siteReservations.ip], {
+			ip: sql<string>`host(${siteReservations.ip})`,
+			name: sql<string>`${knownDevices.name}`,
+		})
+		.from(siteReservations)
+		.innerJoin(knownDevices, eq(knownDevices.id, siteReservations.deviceId))
+		.where(
+			and(
+				inArray(siteReservations.ip, unnamedGrantHosts()),
+				isNotNull(knownDevices.name),
+			),
+		)
+		.orderBy(siteReservations.ip, asc(siteReservations.site));
+	for (const r of reserved) names[r.ip] = r.name;
+	const unseen = unnamedGrantHosts().filter((ip) => !(ip in names));
+	if (unseen.length === 0) return names;
+	const seen = await db
+		.selectDistinctOn([sightings.ip], {
+			ip: sql<string>`host(${sightings.ip})`,
+			name: sql<string>`${knownDevices.name}`,
+		})
+		.from(sightings)
+		.innerJoin(deviceMacs, eq(deviceMacs.mac, sightings.mac))
+		.innerJoin(knownDevices, eq(knownDevices.id, deviceMacs.deviceId))
+		.where(and(inArray(sightings.ip, unseen), isNotNull(knownDevices.name)))
+		.orderBy(sightings.ip, desc(sightings.lastSeenAt));
+	for (const r of seen) names[r.ip] = r.name;
 	return names;
 }

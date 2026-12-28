@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
 
 import { EndDatePicker } from "#/components/end-date-picker";
-import { ErrorText, formatEndDate, formatWhen } from "#/components/registry";
+import { ErrorText } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
@@ -15,6 +15,7 @@ import {
 	type RoleRequestView,
 } from "#/lib/registry";
 import { isRole, ROLES, type Role } from "#/lib/roles";
+import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import {
 	cardDevice,
@@ -93,6 +94,7 @@ export function RequestCard({
 	busy: boolean;
 	error: Error | null;
 }) {
+	const timeZone = useTimeZone();
 	const [panel, setPanel] = useState<"change" | "refuse" | null>(null);
 	const [role, setRole] = useState<Role>(card.role);
 	const [endsAt, setEndsAt] = useState<string | null>(card.endsAt);
@@ -132,11 +134,11 @@ export function RequestCard({
 					dateTime={card.askedAt}
 					className="shrink-0 text-sm text-muted-foreground max-sm:hidden"
 				>
-					{formatWhen(card.askedAt)}
+					{formatWhen(card.askedAt, timeZone)}
 				</time>
 			</header>
 			<p className="mt-1 text-sm text-muted-foreground sm:hidden">
-				Asked {formatWhen(card.askedAt)}
+				Asked {formatWhen(card.askedAt, timeZone)}
 			</p>
 			{card.reason ? (
 				<blockquote
@@ -153,14 +155,14 @@ export function RequestCard({
 				<RoleBadge role={current} />
 				{temporary ? (
 					<span className="text-sm text-muted-foreground">
-						until {formatEndDate(temporary)}
+						until {formatEndDate(temporary, timeZone)}
 					</span>
 				) : null}
 				<Icon name="arrow" size={16} className="text-muted-foreground" />
 				<span className="sr-only">to</span>
 				<RoleBadge role={card.role} />
 				<span className="text-sm text-muted-foreground" data-testid="asked-end">
-					{endText(card.endsAt)}
+					{endText(card.endsAt, timeZone)}
 				</span>
 				<span className="basis-full text-[15px]" data-testid="request-gain">
 					{gainText(current, card.role, hostNames)}
@@ -173,7 +175,7 @@ export function RequestCard({
 				</Notice>
 			) : null}
 			<Notice testId="fallback">
-				{fallbackSentence(card, card.role, card.endsAt)}
+				{fallbackSentence(card, card.role, card.endsAt, timeZone)}
 			</Notice>
 			{blocked.length > 0 ? (
 				<Notice testId="would-block-allowed">
@@ -272,7 +274,7 @@ export function RequestCard({
 						fallbackNote={false}
 					/>
 					<p className="text-[15px] text-muted-foreground">
-						{fallbackSentence(card, role, endsAt)}
+						{fallbackSentence(card, role, endsAt, timeZone)}
 					</p>
 					<NoteField
 						id={`${ids}-approve-note`}
@@ -354,8 +356,8 @@ function NoteField({
 }
 
 /** "with no end date" or "until 4 Jan", after a role. */
-function approvedEnd(endsAt: string | null): string {
-	return endsAt === null ? "with no end date" : endText(endsAt);
+function approvedEnd(endsAt: string | null, timeZone: string): string {
+	return endsAt === null ? "with no end date" : endText(endsAt, timeZone);
 }
 
 const STATUS: Record<
@@ -370,6 +372,7 @@ const STATUS: Record<
 
 /** One decided request in "Recent decisions": the outcome, what was asked and what was given, and the note. */
 export function DecidedRequest({ request }: { request: RoleRequestView }) {
+	const timeZone = useTimeZone();
 	if (request.status === "open") return null;
 	const status = STATUS[request.status];
 	const changed =
@@ -389,7 +392,7 @@ export function DecidedRequest({ request }: { request: RoleRequestView }) {
 				</Badge>
 				{request.decidedAt ? (
 					<span className="text-sm text-muted-foreground">
-						{formatWhen(request.decidedAt)}
+						{formatWhen(request.decidedAt, timeZone)}
 						{request.decidedBy && request.decidedBy !== "system"
 							? `, by ${request.decidedBy}`
 							: ""}
@@ -403,8 +406,8 @@ export function DecidedRequest({ request }: { request: RoleRequestView }) {
 			{request.status === "approved" ? (
 				<p className="text-sm text-muted-foreground">
 					{changed
-						? `Approved as ${request.approvedRole ?? request.role} ${approvedEnd(request.approvedEndsAt)}, changed from the request.`
-						: `Approved ${approvedEnd(request.approvedEndsAt)}.`}
+						? `Approved as ${request.approvedRole ?? request.role} ${approvedEnd(request.approvedEndsAt, timeZone)}, changed from the request.`
+						: `Approved ${approvedEnd(request.approvedEndsAt, timeZone)}.`}
 				</p>
 			) : null}
 			{request.note ? (

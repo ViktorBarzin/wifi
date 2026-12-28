@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { formatEndDate } from "#/components/registry";
 import {
 	compareRoles,
 	type Destination,
@@ -8,6 +7,7 @@ import {
 	type HostNames,
 	type RoleOrGuest,
 } from "#/lib/access";
+import { formatEndDate, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import { RoleBadge } from "./role-badge";
 import { DestinationLine } from "./role-reach-list";
@@ -23,10 +23,11 @@ export function afterText(
 	backTo: RoleOrGuest,
 	to: RoleOrGuest,
 	endsAt: string | null,
+	timeZone: string,
 ): string {
 	return endsAt === null
 		? `Keeps ${to} until an admin changes it.`
-		: `Goes back to ${backTo} on ${formatEndDate(endsAt)}.`;
+		: `Goes back to ${backTo} on ${formatEndDate(endsAt, timeZone)}.`;
 }
 
 /**
@@ -52,6 +53,7 @@ export function NowAfterPanel({
 	endsAt: string | null;
 	hostNames: HostNames;
 }) {
+	const timeZone = useTimeZone();
 	const change = to === null ? null : compareRoles(from, to, hostNames);
 	const added = new Set(change?.adds.map(key));
 	const removed = new Set(change?.removes.map(key));
@@ -117,7 +119,7 @@ export function NowAfterPanel({
 			</div>
 			{to !== null ? (
 				<p data-testid="after-text" className="mt-3">
-					{afterText(backTo, to, endsAt)}
+					{afterText(backTo, to, endsAt, timeZone)}
 				</p>
 			) : null}
 		</section>

@@ -42,15 +42,18 @@ describe("RequestTimeline", () => {
 	});
 
 	test("US9.2 request.approve-applies: an approved request shows the role and end date given, and the note", () => {
-		const steps = requestSteps({
-			...OPEN,
-			status: "approved",
-			decidedAt: "2026-12-28T08:00:00.000Z",
-			decidedBy: "maria",
-			approvedRole: "storage",
-			approvedEndsAt: null,
-			note: "Enjoy",
-		});
+		const steps = requestSteps(
+			{
+				...OPEN,
+				status: "approved",
+				decidedAt: "2026-12-28T08:00:00.000Z",
+				decidedBy: "maria",
+				approvedRole: "storage",
+				approvedEndsAt: null,
+				note: "Enjoy",
+			},
+			"UTC",
+		);
 		expect(steps.map((s) => s.state)).toEqual(["done", "done", "done"]);
 		expect(steps[2]?.title).toBe("Approved: storage with no end date");
 		expect(steps[2]?.quote).toBe("Enjoy");
@@ -78,18 +81,21 @@ describe("RequestTimeline", () => {
 	});
 
 	test("a requester with no email is told the decision shows here", () => {
-		const steps = requestSteps({ ...OPEN, requesterHasEmail: false });
+		const steps = requestSteps({ ...OPEN, requesterHasEmail: false }, "UTC");
 		expect(steps[2]?.detail).toContain("no email");
 	});
 
 	test("a request cancelled by a delete says why", () => {
-		const steps = requestSteps({
-			...OPEN,
-			status: "cancelled",
-			decidedBy: "system",
-			decidedAt: "2026-12-28T08:00:00.000Z",
-			note: "the device was deleted",
-		});
+		const steps = requestSteps(
+			{
+				...OPEN,
+				status: "cancelled",
+				decidedBy: "system",
+				decidedAt: "2026-12-28T08:00:00.000Z",
+				note: "the device was deleted",
+			},
+			"UTC",
+		);
 		expect(steps[2]?.title).toBe("Cancelled");
 		expect(steps[2]?.detail).toContain("the device was deleted");
 	});

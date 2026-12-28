@@ -9,7 +9,6 @@ import { PageHeader } from "#/components/page-header";
 import {
 	deviceTitle,
 	ErrorText,
-	formatWhen,
 	MergeForm,
 	writeHeaders,
 } from "#/components/registry";
@@ -25,6 +24,7 @@ import type {
 	MergeSuggestionView,
 	SuggestionDevice,
 } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import {
 	dismissSuggestion,
@@ -109,6 +109,7 @@ function MergeEnd({
 	label: string;
 	device: SuggestionDevice;
 }) {
+	const timeZone = useTimeZone();
 	return (
 		<div className="min-w-0 rounded-lg bg-muted p-3.5">
 			<p className="text-sm text-muted-foreground">{label}</p>
@@ -119,7 +120,7 @@ function MergeEnd({
 			<p className="mt-1 text-sm text-muted-foreground">
 				{device.owner ? `${device.owner.name}'s` : "No owner"}, seen{" "}
 				{device.lastSite ? `in ${siteLabel(device.lastSite)}` : "nowhere"}{" "}
-				{device.lastSeenAt ? formatWhen(device.lastSeenAt) : ""}
+				{device.lastSeenAt ? formatWhen(device.lastSeenAt, timeZone) : ""}
 			</p>
 			<p className="mt-1 font-mono text-sm [overflow-wrap:anywhere]">
 				{device.macs.join(", ")}

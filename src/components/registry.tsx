@@ -17,51 +17,6 @@ export function writeHeaders(): Record<string, string> {
 	return { [CLIENT_ID_HEADER]: clientId() };
 }
 
-/** `2026-11-22 15:49 UTC`: the same on the server and in the browser, so hydration matches. */
-export function formatSeen(iso: string | null): string {
-	return iso === null
-		? "never"
-		: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
-}
-
-const MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec",
-] as const;
-
-/**
- * `28 Dec, 14:05 UTC`: when something happened, in UTC so the server and the
- * browser render the same text.
- */
-export function formatWhen(iso: string): string {
-	const d = new Date(iso);
-	return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}, ${iso.slice(11, 16)} UTC`;
-}
-
-/**
- * `3 Jan`, with the year when it is not this year: an end date as its UTC
- * day, so the server and browser agree. For a picked day (23:59 local) that
- * is the day people meant at or east of UTC, but the day after west of it;
- * a preset end that falls between local and UTC midnight shows a day off.
- */
-export function formatEndDate(iso: string, now: Date = new Date()): string {
-	const d = new Date(iso);
-	const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-	return d.getUTCFullYear() === now.getUTCFullYear()
-		? day
-		: `${day} ${d.getUTCFullYear()}`;
-}
-
 export function deviceTitle(device: { name: string | null }): string {
 	return device.name ?? "Unnamed device";
 }

@@ -4,8 +4,6 @@ import { type ReactNode, useState } from "react";
 
 import {
 	ErrorText,
-	formatEndDate,
-	formatWhen,
 	RenameForm,
 	RoleSelect,
 	writeHeaders,
@@ -26,6 +24,7 @@ import type {
 	TailnetStatusView,
 } from "#/lib/registry";
 import type { Role } from "#/lib/roles";
+import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 import {
 	deleteKnownDevice,
@@ -86,6 +85,7 @@ export function DeviceDetail({
 	sites: SiteView[];
 	onClose?: () => void;
 }) {
+	const timeZone = useTimeZone();
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: deviceKeys.all });
@@ -143,8 +143,8 @@ export function DeviceDetail({
 						data-testid="last-seen"
 					>
 						{device.lastSite === null
-							? `Not seen yet, added ${formatWhen(device.createdAt)}`
-							: `Last seen at ${siteLabel(device.lastSite)}, ${formatWhen(device.lastSeenAt ?? device.updatedAt)}`}
+							? `Not seen yet, added ${formatWhen(device.createdAt, timeZone)}`
+							: `Last seen at ${siteLabel(device.lastSite)}, ${formatWhen(device.lastSeenAt ?? device.updatedAt, timeZone)}`}
 					</p>
 				</div>
 				{onClose ? (
@@ -184,7 +184,7 @@ export function DeviceDetail({
 						className="mt-1.5 text-sm text-muted-foreground"
 						data-testid="role-note"
 					>
-						{roleNote(device)}
+						{roleNote(device, timeZone)}
 					</p>
 					<ErrorText error={role.error} />
 				</Field>
@@ -258,7 +258,7 @@ export function DeviceDetail({
 							{device.openRequest.role}{" "}
 							{device.openRequest.endsAt === null
 								? "with no end date"
-								: `until ${formatEndDate(device.openRequest.endsAt)}`}
+								: `until ${formatEndDate(device.openRequest.endsAt, timeZone)}`}
 							.{" "}
 							<Link
 								to="/admin/requests"
@@ -301,7 +301,7 @@ export function DeviceDetail({
 								<span className="font-mono text-sm">{s.ip}</span>
 								{s.hostname ? ` "${s.hostname}"` : ""}
 								<span className="text-sm text-muted-foreground">
-									, {formatWhen(s.lastSeenAt)}
+									, {formatWhen(s.lastSeenAt, timeZone)}
 								</span>
 							</li>
 						))}
@@ -381,7 +381,8 @@ export function DeviceDetail({
 									{hostNames[w.dst] ? ` (${hostNames[w.dst]})` : ""}
 									<span className="text-sm text-muted-foreground">
 										{" "}
-										in {siteLabel(w.site)}, last {formatWhen(w.lastAt)}
+										in {siteLabel(w.site)}, last{" "}
+										{formatWhen(w.lastAt, timeZone)}
 									</span>
 								</li>
 							))}
@@ -441,12 +442,13 @@ function PortCheck({
 	check: PortCheckView;
 	showIp: boolean;
 }) {
+	const timeZone = useTimeZone();
 	return (
 		<div className="mb-2 last:mb-0">
 			<p className="text-sm text-muted-foreground">
 				{showIp ? `${check.ip}, ` : ""}
 				{check.open.length === 0 ? "none open, " : ""}checked{" "}
-				{formatWhen(check.checkedAt)}
+				{formatWhen(check.checkedAt, timeZone)}
 			</p>
 			{check.open.length > 0 ? (
 				<ul className="mt-1.5 flex flex-col">

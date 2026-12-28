@@ -5,7 +5,7 @@ import { app } from "#/app.config";
 import { HouseArt } from "#/components/house-art";
 import { PageError } from "#/components/page-error";
 import { PageHeader } from "#/components/page-header";
-import { ErrorText, formatSeen, writeHeaders } from "#/components/registry";
+import { ErrorText, writeHeaders } from "#/components/registry";
 import { Badge } from "#/components/ui/badge";
 import { Card } from "#/components/ui/card";
 import { Select } from "#/components/ui/select";
@@ -17,6 +17,7 @@ import {
 	type SiteManage,
 	type SiteMode,
 } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import {
 	listSites,
@@ -84,6 +85,7 @@ function SitesPage() {
 }
 
 function SiteCard({ site }: { site: SiteData }) {
+	const timeZone = useTimeZone();
 	const queryClient = useQueryClient();
 	const refresh = () =>
 		queryClient.invalidateQueries({ queryKey: deviceKeys.all });
@@ -122,7 +124,11 @@ function SiteCard({ site }: { site: SiteData }) {
 							className="mt-1 text-sm text-muted-foreground"
 							data-testid="site-last-sync"
 						>
-							last sync {formatSeen(site.lastSyncAt)}, version {site.version}
+							last sync{" "}
+							{site.lastSyncAt === null
+								? "never"
+								: formatWhen(site.lastSyncAt, timeZone)}
+							, version {site.version}
 						</p>
 						<p className="mt-1 font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">
 							{site.lanCidr}

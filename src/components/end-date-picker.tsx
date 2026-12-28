@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
-import { formatEndDate } from "#/components/registry";
 import { Input } from "#/components/ui/input";
+import { formatEndDate, useTimeZone } from "#/lib/time-zone";
 import { cn } from "#/lib/utils";
 
 export type EndChoice = "none" | "day" | "week" | "month" | "date";
@@ -77,6 +77,7 @@ export function EndDatePicker({
 	const shown: EndChoice =
 		value === null && choice !== "date" ? "none" : choice;
 	const dateId = useId();
+	const timeZone = useTimeZone();
 	const now = new Date();
 	const pickDay = (day: Date | null) => {
 		onChange(day ? day.toISOString() : null);
@@ -141,7 +142,7 @@ export function EndDatePicker({
 					data-testid="end-date"
 					className="mt-2 text-sm text-muted-foreground"
 				>
-					Ends {formatEndDate(value)}.
+					Ends {formatEndDate(value, timeZone)}.
 					{fallbackNote
 						? " Then it goes back to the role it had before."
 						: null}

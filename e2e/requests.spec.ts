@@ -428,6 +428,49 @@ test("US9.5 role.end-date: approved with an end date, the device has the role un
 	).toContainText(", then storage");
 });
 
+test("role.end-date: asking for another role for a temporary device says it goes back to the device's own fallback, not its role now", async ({
+	browser,
+}) => {
+	const { page, deviceId, requestId } = await memberAsks(browser, {
+		user: "lea@example.com",
+		mac: "aa:00:00:00:40:08",
+		ip: "192.168.8.168",
+		hostname: "lea-ipad",
+		role: "storage",
+		end: "1 week",
+	});
+	const admin = await adminOn(
+		browser,
+		"decider8@example.com",
+		"/admin/requests",
+	);
+	const card = admin.locator(`#request-${requestId}`);
+	await card.getByRole("button", { name: "Approve as asked" }).click();
+	await expect(card).toHaveCount(0);
+
+	// Storage until next week, then guest; now Lea asks for admin for a day.
+	await page.goto(`/request?device=${deviceId}`);
+	const form = page.getByTestId("request-form");
+	const option = form.locator(
+		`[data-testid="device-option"][data-device-id="${deviceId}"]`,
+	);
+	await expect(option.locator("input")).toBeChecked();
+	await expect(option.getByTestId("temporary-role")).toContainText(
+		", then guest",
+	);
+	await form
+		.getByTestId("role-choice")
+		.locator('label[data-role="admin"]')
+		.click();
+	await form
+		.getByTestId("end-date-picker")
+		.getByText("1 day", { exact: true })
+		.click();
+	const after = page.getByTestId("after-text");
+	await expect(after).toContainText("Goes back to guest on");
+	await expect(after).not.toContainText("storage");
+});
+
 test("US9.6 role.hand-change-cancels-end: an admin's hand change of a temporary role cancels its end date", async ({
 	browser,
 }) => {

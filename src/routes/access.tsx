@@ -6,7 +6,6 @@ import { EmptyState } from "#/components/empty-state";
 import { EveryRoleTable } from "#/components/every-role-table";
 import { HouseMap, networkTitle } from "#/components/house-map";
 import { PageHeader } from "#/components/page-header";
-import { formatWhen } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
 import { RoleChips } from "#/components/role-chips";
 import { RoleNetworkGrid } from "#/components/role-network-grid";
@@ -14,6 +13,7 @@ import { Card, CardLead, CardTitle } from "#/components/ui/card";
 import { Icon } from "#/components/ui/icon";
 import { addsNothing, type RoleOrGuest } from "#/lib/access";
 import { ROLE_SUMMARY } from "#/lib/roles";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import type { AccessMapPage } from "#/server/access-map.functions";
 import {
 	accessMapQuery,
@@ -48,6 +48,7 @@ function AccessPage() {
 }
 
 function AccessMap({ page }: { page: AccessMapPage }) {
+	const timeZone = useTimeZone();
 	const device = page.here.device;
 	const [role, setRole] = useState<RoleOrGuest>(device?.role ?? "guest");
 	const hereNet =
@@ -135,7 +136,7 @@ function AccessMap({ page }: { page: AccessMapPage }) {
 						className="mt-4 text-sm text-muted-foreground"
 					>
 						{read
-							? `Networks read from the address inventory ${formatWhen(read)}.`
+							? `Networks read from the address inventory ${formatWhen(read, timeZone)}.`
 							: "The networks have not been read from the address inventory yet."}
 					</p>
 				</Card>
@@ -157,6 +158,7 @@ function NoNetworks() {
 
 /** A warning when the last read failed: the page shows the read before (access.networks-from-inventory). */
 function SyncNote({ page }: { page: AccessMapPage }) {
+	const timeZone = useTimeZone();
 	const { lastError, lastErrorAt } = page.sync;
 	if (lastError === null) return null;
 	return (
@@ -168,7 +170,8 @@ function SyncNote({ page }: { page: AccessMapPage }) {
 			<Icon name="alert" className="mt-0.5 shrink-0 text-gold" />
 			<p className="text-[15px]">
 				The last read of the networks failed
-				{lastErrorAt ? ` at ${formatWhen(lastErrorAt)}` : ""}: {lastError}.{" "}
+				{lastErrorAt ? ` at ${formatWhen(lastErrorAt, timeZone)}` : ""}:{" "}
+				{lastError}.{" "}
 				{page.networks.length > 0
 					? "This page shows the networks from the read before."
 					: ""}

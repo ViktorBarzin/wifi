@@ -27,18 +27,25 @@ describe("an admin's request card", () => {
 		);
 	});
 
+	test("access.role-compare: several destinations read as a list, and what is lost is its own sentence", () => {
+		const names = { ...NAMES, "192.168.1.127": "proxmox" };
+		expect(gainText("storage", "infra-ha", names)).toBe(
+			"Adds proxmox: NFS backups; server host: journal upload, vacuum camera, history database; and cluster API: starting and stopping the vacuum camera. Loses file-server: file shares.",
+		);
+	});
+
 	test("US9.5 role.end-date: the fallback is the device's role at approval, not the role it had when asked", () => {
 		const c = card({
 			fromRole: null,
 			device: { ...cardDevice(), role: "media" },
 		});
 		expect(
-			fallbackSentence(c, "storage", `${THIS_YEAR}-01-04T21:59:59.000Z`),
+			fallbackSentence(c, "storage", `${THIS_YEAR}-01-04T21:59:59.000Z`, "UTC"),
 		).toBe("nina-ipad goes back to media on 4 Jan.");
 	});
 
 	test("US9.2 request.admin-decides: approving with no end date keeps the role until an admin changes it", () => {
-		expect(fallbackSentence(card(), "storage", null)).toBe(
+		expect(fallbackSentence(card(), "storage", null, "UTC")).toBe(
 			"No end date: nina-ipad keeps storage until an admin changes it.",
 		);
 	});
@@ -59,6 +66,7 @@ describe("an admin's request card", () => {
 				temporary(null),
 				"admin",
 				`${THIS_YEAR}-12-29T18:00:00.000Z`,
+				"UTC",
 			),
 		).toBe(
 			"nina-ipad goes back to guest on 29 Dec. Its current end date, 3 Jan, no longer applies.",
@@ -68,6 +76,7 @@ describe("an admin's request card", () => {
 				temporary("iot"),
 				"admin",
 				`${THIS_YEAR}-12-29T18:00:00.000Z`,
+				"UTC",
 			),
 		).toBe(
 			"nina-ipad goes back to iot on 29 Dec. Its current end date, 3 Jan, no longer applies.",

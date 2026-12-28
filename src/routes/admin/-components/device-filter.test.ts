@@ -107,16 +107,32 @@ describe("the admin device list", () => {
 
 	test("US9.6 role.hand-change-cancels-end: a temporary role tells the admin that changing it here cancels the end date", () => {
 		expect(
-			roleNote({
-				role: "storage",
-				roleEndsAt: `${THIS_YEAR}-01-03T21:59:59.000Z`,
-				roleFallback: null,
-			}),
+			roleNote(
+				{
+					role: "storage",
+					roleEndsAt: `${THIS_YEAR}-01-03T21:59:59.000Z`,
+					roleFallback: null,
+				},
+				"UTC",
+			),
 		).toBe(
 			"Temporary: storage until 3 Jan, then back to guest. Changing the role here cancels the end date.",
 		);
 		expect(
-			roleNote({ role: "storage", roleEndsAt: null, roleFallback: null }),
+			roleNote(
+				{ role: "storage", roleEndsAt: null, roleFallback: null },
+				"UTC",
+			),
 		).toBe("Family files.");
+	});
+
+	test("role.end-date: the end date is the admin's own calendar day, so 22:30Z on 3 Jan is 4 Jan in Sofia", () => {
+		const d = {
+			role: "storage",
+			roleEndsAt: `${THIS_YEAR}-01-03T22:30:00.000Z`,
+			roleFallback: null,
+		} as const;
+		expect(roleNote(d, "Europe/Sofia")).toContain("storage until 4 Jan,");
+		expect(roleNote(d, "Europe/London")).toContain("storage until 3 Jan,");
 	});
 });

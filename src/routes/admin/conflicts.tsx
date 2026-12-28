@@ -6,13 +6,14 @@ import { app } from "#/app.config";
 import { EmptyState } from "#/components/empty-state";
 import { PageError } from "#/components/page-error";
 import { PageHeader } from "#/components/page-header";
-import { ErrorText, formatSeen, writeHeaders } from "#/components/registry";
+import { ErrorText, writeHeaders } from "#/components/registry";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import type { ConflictKind, ConflictView } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import { dismissConflict, listConflicts } from "#/server/registry.functions";
 
@@ -91,6 +92,7 @@ function ConflictsPage() {
 }
 
 function Conflict({ conflict: c }: { conflict: ConflictView }) {
+	const timeZone = useTimeZone();
 	const queryClient = useQueryClient();
 	const dismiss = useMutation({
 		mutationFn: () =>
@@ -106,12 +108,13 @@ function Conflict({ conflict: c }: { conflict: ConflictView }) {
 						<p className="text-[17px] font-bold">{KIND_TEXT[c.kind]}</p>
 						<p className="text-sm text-muted-foreground">
 							{siteLabel(c.site)}
-							{c.deviceName ? `, ${c.deviceName}` : ""}, {formatSeen(c.at)}
+							{c.deviceName ? `, ${c.deviceName}` : ""},{" "}
+							{formatWhen(c.at, timeZone)}
 						</p>
 					</div>
 					{c.dismissedAt ? (
 						<Badge tone="soft" className="text-xs">
-							dismissed {formatSeen(c.dismissedAt)}
+							dismissed {formatWhen(c.dismissedAt, timeZone)}
 						</Badge>
 					) : null}
 				</div>

@@ -13,6 +13,18 @@ export function destinationLabel(d: Destination): string {
 	return d.what ? `${d.name}: ${d.what}` : d.name;
 }
 
+/**
+ * Several destinations as one list in words: "a: x; b: y, z; and c: w".
+ * Labels hold commas of their own, so the list splits on semicolons.
+ */
+export function destinationList(ds: readonly Destination[]): string {
+	const labels = ds.map(destinationLabel);
+	const last = labels.pop();
+	return labels.length === 0
+		? (last ?? "")
+		: `${labels.join("; ")}; and ${last}`;
+}
+
 /** One thing a role reaches: its name in words, address and port as detail. */
 export function DestinationLine({
 	d,

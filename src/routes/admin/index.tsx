@@ -5,12 +5,12 @@ import { useState, useSyncExternalStore } from "react";
 import { app } from "#/app.config";
 import { PageError } from "#/components/page-error";
 import { PageHeader } from "#/components/page-header";
-import { formatSeen } from "#/components/registry";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Icon } from "#/components/ui/icon";
 import { deviceKeys } from "#/lib/query-keys";
 import type { TailnetStatusView } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
 import { getAccessMap } from "#/server/access-map.functions";
 import {
@@ -195,6 +195,7 @@ function DevicesPage() {
  * and link change until the role, the link or the base policy changes.
  */
 function TailnetPushFailing({ status }: { status: TailnetStatusView }) {
+	const timeZone = useTimeZone();
 	if (status.lastError === null) return null;
 	return (
 		<Card
@@ -204,11 +205,14 @@ function TailnetPushFailing({ status }: { status: TailnetStatusView }) {
 		>
 			<Icon name="alert" className="mt-0.5 text-clay" />
 			<p>
-				The tailnet push failed at {formatSeen(status.lastErrorAt)}:{" "}
-				{status.lastError}. The tailnet keeps{" "}
+				The tailnet push failed at{" "}
+				{status.lastErrorAt === null
+					? "never"
+					: formatWhen(status.lastErrorAt, timeZone)}
+				: {status.lastError}. The tailnet keeps{" "}
 				{status.lastInSyncAt === null
 					? "the policy it had before the registry's first push"
-					: `the policy from ${formatSeen(status.lastInSyncAt)}`}
+					: `the policy from ${formatWhen(status.lastInSyncAt, timeZone)}`}
 				, so no role or link change reaches it until this clears.
 			</p>
 		</Card>

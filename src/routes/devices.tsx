@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { EmptyState } from "#/components/empty-state";
 import { PageHeader } from "#/components/page-header";
-import { deviceTitle, formatWhen, RenameForm } from "#/components/registry";
+import { deviceTitle, RenameForm } from "#/components/registry";
 import { endText } from "#/components/request-timeline";
 import { RoleBadge } from "#/components/role-badge";
 import { TemporaryRole } from "#/components/temporary-role";
@@ -17,6 +17,7 @@ import type {
 	RequestStatus,
 	RoleRequestView,
 } from "#/lib/registry";
+import { formatWhen, useTimeZone } from "#/lib/time-zone";
 import {
 	myRequestsQuery,
 	navQuery,
@@ -134,6 +135,7 @@ function DeviceRow({
 	here: boolean;
 	open: RoleRequestView | null;
 }) {
+	const timeZone = useTimeZone();
 	const firstMac = device.macs[0]?.mac ?? device.id;
 	return (
 		<li
@@ -166,7 +168,9 @@ function DeviceRow({
 			<p className="text-[15px]">
 				Last seen at{" "}
 				<b>{device.lastSite ? siteLabel(device.lastSite) : "no house yet"}</b>,{" "}
-				{device.lastSeenAt === null ? "never" : formatWhen(device.lastSeenAt)}
+				{device.lastSeenAt === null
+					? "never"
+					: formatWhen(device.lastSeenAt, timeZone)}
 			</p>
 			<p className="text-[15px]" data-testid="end-date-note">
 				{device.roleEndsAt !== null ? (
@@ -188,8 +192,8 @@ function DeviceRow({
 					data-testid="device-open-request"
 					className="rounded-lg bg-honey/70 px-3.5 py-2.5 text-[15px]"
 				>
-					Open request: <b>{open.role}</b> {endText(open.endsAt)}, waiting for
-					an admin, asked {formatWhen(open.askedAt)}.
+					Open request: <b>{open.role}</b> {endText(open.endsAt, timeZone)},
+					waiting for an admin, asked {formatWhen(open.askedAt, timeZone)}.
 				</p>
 			) : null}
 			<RenameForm
@@ -214,6 +218,7 @@ const STATUS: Record<
 
 /** Decided requests, newest first, each with its note and a way to ask again. */
 function PastRequests({ requests }: { requests: RoleRequestView[] }) {
+	const timeZone = useTimeZone();
 	return (
 		<Card data-testid="past-requests">
 			<CardTitle>Past requests</CardTitle>
@@ -234,10 +239,10 @@ function PastRequests({ requests }: { requests: RoleRequestView[] }) {
 								<Badge tone={status.tone} className="text-xs">
 									{status.label}
 								</Badge>
-								<b>{role}</b> {endText(ends)} for{" "}
+								<b>{role}</b> {endText(ends, timeZone)} for{" "}
 								<b className="[overflow-wrap:anywhere]">{r.deviceName}</b>
 								<span className="text-sm text-muted-foreground">
-									{r.decidedAt ? formatWhen(r.decidedAt) : ""}
+									{r.decidedAt ? formatWhen(r.decidedAt, timeZone) : ""}
 									{r.decidedBy &&
 									(r.status === "approved" || r.status === "refused")
 										? `, by ${r.decidedBy}`
