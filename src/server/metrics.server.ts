@@ -9,9 +9,19 @@ import { getRegistry } from "@viktorbarzin/metrics";
 import { processSingleton } from "@viktorbarzin/runtime";
 import { eq, isNotNull } from "drizzle-orm";
 import client from "prom-client";
-import { networkSync, sites, syncState, tailnetSync } from "./db/schema.server";
+import {
+	networkSync,
+	phpipamImportSync,
+	sites,
+	syncState,
+	tailnetSync,
+} from "./db/schema.server";
 import { pool } from "./db.server";
-import { networkReadEnabled, tailnetPushEnabled } from "./env.server";
+import {
+	networkReadEnabled,
+	phpipamImportTriggerEnabled,
+	tailnetPushEnabled,
+} from "./env.server";
 
 async function lastRouterPoll(): Promise<Date | null> {
 	const [row] = await pool
@@ -40,6 +50,18 @@ async function siteSyncs(): Promise<{ site: string; at: Date }[]> {
 		.from(sites)
 		.where(isNotNull(sites.lastSyncAt));
 	return rows.flatMap((r) => (r.at ? [{ site: r.site, at: r.at }] : []));
+}
+
+/** The phpIPAM import trigger's row; undefined when the read fails. */
+async function phpipamImportState(): Promise<
+	typeof phpipamImportSync.$inferSelect | undefined
+> {
+	const [row] = await pool
+		.getDb()
+		.select()
+		.from(phpipamImportSync)
+		.where(eq(phpipamImportSync.id, 1));
+	return row;
 }
 
 type TailnetRow = typeof tailnetSync.$inferSelect;
@@ -191,6 +213,31 @@ export function wifiMetrics() {
 							if (at !== undefined) this.set(seconds(at));
 						},
 					})
+				: null,
+			// Only while PHPIPAM_IMPORT_TRIGGER is on, so a pod that never
+			// starts an import fires no DeviceRegistryPhpipamTriggerFailing.
+			phpipamImport: phpipamImportTriggerEnabled()
+				? {
+						ok: new client.Gauge({
+							name: "wifi_phpipam_import_trigger_ok",
+							help: "1 when the last phpIPAM import trigger pass succeeded, 0 when it recorded an error (phpipam_import_sync.last_error). DeviceRegistryPhpipamTriggerFailing.",
+							registers,
+							async collect() {
+								// A failed read keeps the last value; the scrape still answers.
+								const row = await phpipamImportState().catch(() => undefined);
+								if (row) this.set(row.lastError === null ? 1 : 0);
+							},
+						}),
+						lastStarted: new client.Gauge({
+							name: "wifi_phpipam_import_last_started_timestamp_seconds",
+							help: "Unix time the registry last started phpipam-import because what it reads changed; 0 before the first.",
+							registers,
+							async collect() {
+								const row = await phpipamImportState().catch(() => undefined);
+								if (row) this.set(seconds(row.lastStartedAt));
+							},
+						}),
+					}
 				: null,
 		};
 	});

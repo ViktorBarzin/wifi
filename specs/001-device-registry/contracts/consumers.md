@@ -27,6 +27,23 @@ viktor-iphone	london	192.168.8.199	46:ae:bb:74:a8:e6,f8:2a:e2:64:7c:f7
 - `macs` is every MAC of the device, sorted and joined by commas.
 - The importer publishes `<name>.viktorbarzin.lan` A and PTR records for each row, in one pass with no site suffix (research R4).
 
+## phpIPAM import trigger
+
+Serves `inventory.import-on-change` (`src/server/phpipam-import.server.ts`).
+
+- `phpipam-import` (infra `stacks/phpipam`) runs when the registry starts it, and once a day on its CronJob's own schedule for the sources the registry does not see (Kubernetes, Headscale, the Valchedrym and Mladost 3 routers, enrichment).
+- Every registry write that `publish`es and every batch of router sightings pokes the trigger. A pass runs 30 s after the first poke of a burst.
+- A pass takes the SHA-256 of the names TSV above, every sighting (MAC, site, address, hostname) and every Site reservation. It starts nothing when that equals `phpipam_import_sync.last_fingerprint`.
+- Otherwise it lists the Jobs labelled `app=phpipam-import` in namespace `phpipam`. While one has no true `Complete` or `Failed` condition, it asks again every 60 s. Then it copies the CronJob `phpipam-import`'s `jobTemplate` into a new Job, `generateName: phpipam-import-registry-`, with `ttlSecondsAfterFinished: 86400`, and stores the fingerprint, the time and the Job's name.
+- The pod reads the API with its own service account `wifi` (automounted token). A Role in `phpipam` lets it list Jobs, create Jobs and get that one CronJob.
+- `PHPIPAM_IMPORT_TRIGGER`: `on` or `off`. Unset means off.
+- A failed pass records `last_error` (`not configured: ...`, `unreachable: ...`, `kubernetes <status> on <method> <path>`, `registry: ...`) and tries again after 5 minutes. The first pass after a restart compares with the stored fingerprint, so a restart alone starts no import.
+
+| Metric                                               | Alert                                               |
+| ---------------------------------------------------- | --------------------------------------------------- |
+| `wifi_phpipam_import_trigger_ok`                     | `DeviceRegistryPhpipamTriggerFailing`: 0 for 30 min |
+| `wifi_phpipam_import_last_started_timestamp_seconds` |                                                     |
+
 ## `GET /api/registry/macs.tsv` (ClickHouse dictionary `devices_by_mac`)
 
 Serves `logs.resolve-at-query`.

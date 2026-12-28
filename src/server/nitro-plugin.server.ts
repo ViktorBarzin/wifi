@@ -22,8 +22,11 @@
  * - the house networks are read from phpIPAM (networks.server.ts, every
  *   30 min) when NETWORK_READ allows it (off by default in development and
  *   test, which seed site_networks themselves);
- * - SIGTERM/SIGINT stop the port checks, the tailnet push, the role expiry
- *   and the network read, close the SSE
+ * - phpipam-import is started when what it reads from the registry changed
+ *   (phpipam-import.server.ts) while PHPIPAM_IMPORT_TRIGGER is on (off
+ *   unless set, so only the deployed app creates Jobs);
+ * - SIGTERM/SIGINT stop the port checks, the tailnet push, the role expiry,
+ *   the network read and the phpIPAM trigger, close the SSE
  *   streams and LISTEN, let in-flight requests finish, send queued
  *   telemetry, close the metrics listener and the pool, then exit.
  */
@@ -43,8 +46,10 @@ import { pool } from "./db.server";
 import {
 	databaseConfigured,
 	isDevelopment,
+	kubeSettings,
 	metricsPort,
 	networkReadEnabled,
+	phpipamImportTriggerEnabled,
 	phpipamSettings,
 	portChecksEnabled,
 	realtimeEnabled,
@@ -56,6 +61,7 @@ import {
 } from "./env.server";
 import { wifiMetrics } from "./metrics.server";
 import { startNetworkRead } from "./networks.server";
+import { startPhpipamTrigger } from "./phpipam-import.server";
 import { startPortChecks, tcpConnect } from "./ports.server";
 import { realtime } from "./realtime.server";
 import { startRoleExpiry } from "./role-expiry.server";
@@ -107,12 +113,20 @@ export default definePlugin(() => {
 					deps: { fetch, settings: phpipamSettings },
 				})
 			: null;
+	const phpipamImport =
+		databaseConfigured() && phpipamImportTriggerEnabled()
+			? startPhpipamTrigger({
+					db: () => pool.getDb(),
+					deps: { fetch, settings: kubeSettings },
+				})
+			: null;
 	installShutdown({
 		beforeDrain: [
 			{ name: "port-checks", run: () => portChecks?.stop() },
 			{ name: "tailnet-push", run: () => tailnet?.stop() },
 			{ name: "role-expiry", run: () => roleExpiry?.stop() },
 			{ name: "network-read", run: () => networkRead?.stop() },
+			{ name: "phpipam-import", run: () => phpipamImport?.stop() },
 			{ name: "realtime", run: () => realtime.stop() },
 		],
 		afterDrain: [

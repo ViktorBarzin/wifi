@@ -496,6 +496,27 @@ export const networkSync = pgTable(
 	(table) => [check("network_sync_one_row", sql`${table.id} = 1`)],
 );
 
+/**
+ * The phpIPAM import trigger's one row (inventory.import-on-change): the
+ * fingerprint of what phpipam-import reads from the registry when the
+ * registry last started it, so a restarted pod starts no run for a state
+ * that was already imported.
+ */
+export const phpipamImportSync = pgTable(
+	"phpipam_import_sync",
+	{
+		id: smallint("id").primaryKey().default(1),
+		/** SHA-256 hex of the names, sightings and reservations last handed to an import. */
+		lastFingerprint: text("last_fingerprint"),
+		lastStartedAt: at("last_started_at"),
+		/** The name of the Job last started. */
+		lastJob: text("last_job"),
+		lastError: text("last_error"),
+		lastErrorAt: at("last_error_at"),
+	},
+	(table) => [check("phpipam_import_sync_one_row", sql`${table.id} = 1`)],
+);
+
 export type SiteRow = typeof sites.$inferSelect;
 export type NewSite = typeof sites.$inferInsert;
 export type PersonRow = typeof people.$inferSelect;

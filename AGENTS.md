@@ -323,6 +323,13 @@ Cloud-mode tests are removed.
   tunnel never blanks a site's ports. Passes never overlap: the loop awaits
   each one, and the Deployment is 1 replica with Recreate, so there is no
   lock; more replicas would each run the loop.
+- **phpIPAM import trigger** (`phpipam-import.server.ts`,
+  `inventory.import-on-change`, contracts/consumers.md): every `publish`
+  and every batch of sightings pokes it; 30 s later it hashes what
+  phpipam-import reads from the registry and, when the hash moved, creates
+  one Job from the CronJob `phpipam/phpipam-import` with the pod's service
+  account. While a phpipam-import Job runs it asks again every 60 s. State
+  is the one row of `phpipam_import_sync`.
 - **Metrics**: `wifi_router_last_poll_timestamp_seconds`,
   `wifi_site_last_sync_timestamp_seconds{site}`, `wifi_role_changes_total`,
   `wifi_role_expiries_total` and `wifi_mail_total{kind,outcome}` (kind
@@ -338,7 +345,9 @@ Cloud-mode tests are removed.
   `PHPIPAM_APP_ID` (default `wifi`), `PHPIPAM_API_CODE` (also `_FILE`);
   `ROLE_EXPIRY` (`on`/`off`; unset: on) and `NETWORK_READ` (`on`/`off`;
   unset: on, except in development and test, which seed `site_networks`
-  by SQL). Mail links use the first `PUBLIC_ORIGINS` entry.
+  by SQL); `PHPIPAM_IMPORT_TRIGGER` (`on`/`off`; unset: off, so only the
+  deployed app creates Jobs). Mail links use the first `PUBLIC_ORIGINS`
+  entry.
 
 ## Load the TanStack skills before you write Start or Router code
 

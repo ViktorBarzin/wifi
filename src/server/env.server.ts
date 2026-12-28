@@ -392,6 +392,47 @@ export function networkReadEnabled(): boolean {
 	return onOff("NETWORK_READ", !isDevOrTest());
 }
 
+/**
+ * PHPIPAM_IMPORT_TRIGGER, `on` or `off`: start phpipam-import when what it
+ * reads from the registry changed (inventory.import-on-change). Unset: off,
+ * so a dev server, the e2e stack and the tests never create a Job.
+ */
+export function phpipamImportTriggerEnabled(): boolean {
+	return onOff("PHPIPAM_IMPORT_TRIGGER", false);
+}
+
+/** The pod's own Kubernetes API access, through its service account. */
+export interface KubeSettings {
+	/** https://kubernetes.default.svc inside the cluster, else null. */
+	apiUrl: string | null;
+	/** The service account token. Read on every call: the kubelet rotates it. */
+	token: string | null;
+	/** The cluster CA certificate (PEM); null trusts the system roots. */
+	ca: string | null;
+}
+
+const SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount";
+
+function readOptional(path: string): string | null {
+	try {
+		const text = readFileSync(path, "utf8").trim();
+		return text === "" ? null : text;
+	} catch {
+		return null;
+	}
+}
+
+/** The Kubernetes API settings; a missing value is null, which the caller records as `not configured`. */
+export function kubeSettings(): KubeSettings {
+	return {
+		apiUrl: env("KUBERNETES_SERVICE_HOST")
+			? "https://kubernetes.default.svc"
+			: null,
+		token: readOptional(`${SA_DIR}/token`),
+		ca: readOptional(`${SA_DIR}/ca.crt`),
+	};
+}
+
 export function metricsPort(): number | null {
 	return parseMetricsPort(runtimeEnv.METRICS_PORT);
 }

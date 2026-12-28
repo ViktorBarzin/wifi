@@ -292,6 +292,7 @@ Before asking, Nina wants to know what storage would give her and where things l
 - **logs.resolve-at-query**: Network security queries over logs that record a MAC MUST resolve it to its Known device and owner as the registry holds them at query time.
 - **consumer.cluster-only**: What the registry serves to other systems MUST be reachable only from inside the cluster, never from a site LAN or the tailnet.
 - **inventory.names-from-registry**: The address inventory MUST take device names from the registry ahead of router reservation and lease names.
+- **inventory.import-on-change**: The registry MUST start the address inventory's import within 1 minute of a change to what the import reads from it (a name, a MAC, a sighting's address or hostname, a reservation), at most one import at a time, and none when nothing changed.
 
 **Editing and access**
 

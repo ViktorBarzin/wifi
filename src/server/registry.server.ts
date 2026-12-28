@@ -72,6 +72,7 @@ import {
 } from "./db/schema.server";
 import type { Db, Tx } from "./db.server";
 import { wifiMetrics } from "./metrics.server";
+import { pokePhpipamImport } from "./phpipam-import.server";
 import { realtime } from "./realtime.server";
 import {
 	cancelOpenRequests,
@@ -155,13 +156,18 @@ export async function bumpSites(
 	await publish(tx, source);
 }
 
-/** Tell open pages that registry data changed, without a router version bump. */
+/**
+ * Tell open pages that registry data changed, without a router version
+ * bump, and ask the phpIPAM import trigger to look (inventory.import-on-change;
+ * its pass comes after the commit).
+ */
 export async function publish(tx: Tx, source: string | null): Promise<void> {
 	await realtime.publishInTx(tx, null, {
 		type: "invalidate",
 		keys: [deviceKeys.all],
 		source,
 	});
+	pokePhpipamImport();
 }
 
 // ---------------------------------------------------------- loading
@@ -303,7 +309,7 @@ export async function recordSightings(
 	batch: readonly Sighting[],
 	deps: RegistryDeps = {},
 ): Promise<SightingResult[]> {
-	return db.transaction(async (tx) => {
+	const results = await db.transaction(async (tx) => {
 		const site = await loadSite(tx, siteId);
 		const results: SightingResult[] = [];
 		const created: string[] = [];
@@ -364,6 +370,9 @@ export async function recordSightings(
 		else if (created.length > 0) await publish(tx, null);
 		return results;
 	});
+	// A changed address or hostname tells no page, but phpipam-import reads it.
+	pokePhpipamImport();
+	return results;
 }
 
 /** recordSightings for one sighting. */
