@@ -1,8 +1,6 @@
+import { cn, Input } from "@viktorbarzin/ui";
 import { useId, useState } from "react";
-
-import { Input } from "#/components/ui/input";
 import { formatEndDate, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 
 export type EndChoice = "none" | "day" | "week" | "month" | "date";
 

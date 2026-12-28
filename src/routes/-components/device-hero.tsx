@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
 import { HouseArt } from "#/components/house-art";
+import { Icon, type IconName } from "#/components/icon";
 import { deviceTitle } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
 import { TemporaryRole } from "#/components/temporary-role";
-import { Icon, type IconName } from "#/components/ui/icon";
 import { siteLabel } from "#/lib/access";
 import type { ThisDeviceView } from "#/lib/registry";
 
@@ -39,17 +39,17 @@ export function DeviceHero({
 	return (
 		<section
 			data-testid="this-device"
-			className="relative overflow-hidden rounded-xl border bg-hero"
+			className="relative overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
 		>
 			<div className="relative z-10 flex flex-col gap-4 px-5 pt-6 pb-2 md:max-w-[62%] md:px-10 md:py-10">
-				<span className="inline-flex items-center gap-2 text-sm font-bold tracking-[0.1em] text-leaf uppercase">
+				<span className="inline-flex items-center gap-2 text-sm font-bold tracking-[0.1em] text-muted-foreground uppercase">
 					<Icon name="tablet" size={20} />
 					This device
 				</span>
 				<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
 					<h1
 						data-testid="device-name"
-						className="text-[44px] leading-none tracking-[-0.04em] [overflow-wrap:anywhere] md:text-[64px]"
+						className="font-heading text-4xl leading-none font-semibold tracking-tight [overflow-wrap:anywhere] md:text-5xl"
 					>
 						{deviceTitle(device)}
 					</h1>

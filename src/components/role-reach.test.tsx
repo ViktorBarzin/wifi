@@ -84,7 +84,7 @@ describe("NowAfterPanel", () => {
 		const after = screen.getByTestId("after");
 		const share = within(after).getByTestId("destination");
 		expect(share).toHaveTextContent("file-server: file shares");
-		expect(share.className).toContain("text-leaf");
+		expect(share.className).toContain("text-success");
 		expect(screen.getByTestId("after-text")).toHaveTextContent(
 			"Keeps storage until an admin changes it.",
 		);

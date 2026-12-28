@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccessRouteImport } from './routes/access'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as DevicesRouteImport } from './routes/devices'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as PendingRouteImport } from './routes/pending'
@@ -40,6 +41,11 @@ const IndexRoute = IndexRouteImport.update({
 const AccessRoute = AccessRouteImport.update({
   id: '/access',
   path: '/access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevicesRoute = DevicesRouteImport.update({
@@ -146,6 +152,7 @@ const ApiRouterStateRoute = ApiRouterStateRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
+  '/account': typeof AccountRoute
   '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
+  '/account': typeof AccountRoute
   '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
@@ -195,6 +203,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/access': typeof AccessRoute
+  '/account': typeof AccountRoute
   '/devices': typeof DevicesRoute
   '/healthz': typeof HealthzRoute
   '/pending': typeof PendingRoute
@@ -221,6 +230,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/access'
+    | '/account'
     | '/devices'
     | '/healthz'
     | '/pending'
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/access'
+    | '/account'
     | '/devices'
     | '/healthz'
     | '/pending'
@@ -269,6 +280,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/access'
+    | '/account'
     | '/devices'
     | '/healthz'
     | '/pending'
@@ -294,6 +306,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccessRoute: typeof AccessRoute
+  AccountRoute: typeof AccountRoute
   DevicesRoute: typeof DevicesRoute
   HealthzRoute: typeof HealthzRoute
   PendingRoute: typeof PendingRoute
@@ -330,6 +343,13 @@ declare module '@tanstack/react-router' {
       path: '/access'
       fullPath: '/access'
       preLoaderRoute: typeof AccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/devices': {
@@ -478,6 +498,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccessRoute: AccessRoute,
+  AccountRoute: AccountRoute,
   DevicesRoute: DevicesRoute,
   HealthzRoute: HealthzRoute,
   PendingRoute: PendingRoute,

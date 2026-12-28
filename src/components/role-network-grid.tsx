@@ -1,7 +1,7 @@
-import { KeyGlyph, RingGlyph } from "#/components/ui/icon";
+import { cn } from "@viktorbarzin/ui";
+import { KeyGlyph, RingGlyph } from "#/components/icon";
 import type { HostNames, SiteNetworkView, SiteSummary } from "#/lib/access";
 import { ROLES_BY_ACCESS } from "#/lib/roles";
-import { cn } from "#/lib/utils";
 import {
 	groupByHouse,
 	type NetworkState,
@@ -126,7 +126,7 @@ export function RoleNetworkGrid({
 									}
 									className={cn(
 										"border-b last:border-b-0",
-										net.id === hereNetworkId && "bg-honey/60",
+										net.id === hereNetworkId && "bg-warning-soft/60",
 									)}
 								>
 									<th
@@ -134,7 +134,7 @@ export function RoleNetworkGrid({
 										className={cn(
 											"sticky left-0 z-10 bg-card py-2.5 pr-2 text-left align-top",
 											net.id === hereNetworkId &&
-												"bg-linear-to-r from-honey/60 to-honey/60",
+												"bg-linear-to-r from-warning-soft/60 to-warning-soft/60",
 										)}
 									>
 										<span className="block font-bold">{networkTitle(net)}</span>
@@ -142,7 +142,7 @@ export function RoleNetworkGrid({
 											{net.cidr}
 										</span>
 										{net.id === hereNetworkId ? (
-											<span className="mt-1 block text-xs font-bold text-gold">
+											<span className="mt-1 block text-xs font-bold text-warning">
 												This device is here
 											</span>
 										) : null}

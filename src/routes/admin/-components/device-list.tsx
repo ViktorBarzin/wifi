@@ -1,15 +1,13 @@
+import { cn, Input } from "@viktorbarzin/ui";
 import type { ReactNode } from "react";
-
+import { Icon } from "#/components/icon";
+import { NativeSelect } from "#/components/native-select";
 import { RoleBadge } from "#/components/role-badge";
-import { Badge } from "#/components/ui/badge";
-import { Icon } from "#/components/ui/icon";
-import { Input } from "#/components/ui/input";
-import { Select } from "#/components/ui/select";
+import { StatusBadge } from "#/components/status-badge";
 import { siteLabel } from "#/lib/access";
 import type { KnownDeviceView, PersonView } from "#/lib/registry";
 import { isRole, ROLES_BY_ACCESS } from "#/lib/roles";
 import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import {
 	type DeviceFilters,
 	groupByHouse,
@@ -55,7 +53,7 @@ export function DeviceFilterBar({
 					onChange={(event) => set({ q: event.target.value })}
 				/>
 			</div>
-			<Select
+			<NativeSelect
 				aria-label="House"
 				className="md:w-auto md:min-w-36"
 				value={filters.house}
@@ -68,8 +66,8 @@ export function DeviceFilterBar({
 					</option>
 				))}
 				<option value="none">Not seen yet</option>
-			</Select>
-			<Select
+			</NativeSelect>
+			<NativeSelect
 				aria-label="Role"
 				className="md:w-auto md:min-w-32"
 				value={filters.role}
@@ -84,8 +82,8 @@ export function DeviceFilterBar({
 						{r}
 					</option>
 				))}
-			</Select>
-			<Select
+			</NativeSelect>
+			<NativeSelect
 				aria-label="Owner"
 				className="md:w-auto md:min-w-36"
 				value={filters.owner}
@@ -98,7 +96,7 @@ export function DeviceFilterBar({
 					</option>
 				))}
 				<option value="none">No owner</option>
-			</Select>
+			</NativeSelect>
 			<label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-input bg-card px-3.5 font-semibold">
 				<input
 					type="checkbox"
@@ -125,24 +123,28 @@ function RowFlags({
 	return (
 		<span className="flex flex-wrap justify-end gap-1">
 			{device.roleEndsAt !== null ? (
-				<Badge tone="amber" className="text-xs" data-testid="flag-temporary">
+				<StatusBadge
+					tone="warning"
+					className="text-xs"
+					data-testid="flag-temporary"
+				>
 					until {formatEndDate(device.roleEndsAt, timeZone)}
-				</Badge>
+				</StatusBadge>
 			) : null}
 			{device.openRequest ? (
-				<Badge tone="sky" className="text-xs" data-testid="flag-request">
+				<StatusBadge tone="info" className="text-xs" data-testid="flag-request">
 					Request
-				</Badge>
+				</StatusBadge>
 			) : null}
 			{blocked > 0 ? (
-				<Badge
-					tone="amber"
+				<StatusBadge
+					tone="warning"
 					className="text-xs"
 					title="Connections its role would block"
 					data-testid="flag-would-block"
 				>
 					would block {blocked}
-				</Badge>
+				</StatusBadge>
 			) : null}
 		</span>
 	);
@@ -224,7 +226,7 @@ export function DeviceList({
 											className={cn(
 												"grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-0.5 px-4 py-3 text-left hover:bg-accent",
 												selected &&
-													"bg-sky shadow-[inset_3px_0_0_var(--primary)] hover:bg-sky",
+													"bg-muted shadow-[inset_3px_0_0_var(--primary)] hover:bg-muted",
 											)}
 										>
 											<span

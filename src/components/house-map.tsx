@@ -1,3 +1,4 @@
+import { cn } from "@viktorbarzin/ui";
 import {
 	type HostNames,
 	NETWORK_KINDS,
@@ -9,7 +10,6 @@ import {
 	type SiteSummary,
 	siteLabel,
 } from "#/lib/access";
-import { cn } from "#/lib/utils";
 
 /**
  * How one network looks for one role, from #/lib/access only:
@@ -183,7 +183,7 @@ export function HouseMap({
 				data-testid="here-marker"
 				className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-foreground py-0.5 pr-2.5 pl-2 text-xs font-bold whitespace-nowrap text-background"
 			>
-				<i className="here-dot size-2 rounded-full bg-[#7fe0c9]" />
+				<i className="here-dot size-2 rounded-full bg-success" />
 				{hereLabel ?? "This device"} is here
 			</span>
 		) : null;
@@ -204,7 +204,7 @@ export function HouseMap({
 								aria-hidden="true"
 								className={cn(
 									"-mx-2 h-10 [clip-path:polygon(50%_0,100%_100%,0_100%)]",
-									observed ? "bg-border" : "bg-[#9fb3aa] dark:bg-[#4e625a]",
+									observed ? "bg-border" : "bg-muted-foreground/50",
 								)}
 							/>
 							<div
@@ -286,18 +286,18 @@ export function HouseMap({
 						data-network-id={net.id}
 						data-state={state}
 						className={cn(
-							"mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-md bg-[#242f2b] px-4 py-3 text-[#e8f0ec] dark:bg-[#0d1110]",
+							"mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-md bg-foreground px-4 py-3 text-background/90",
 							state === "full" && "shadow-[0_0_0_3px_var(--role)]",
 						)}
 					>
 						<span>
-							<b className="text-white">{networkTitle(net)}</b>{" "}
-							<span className="font-mono text-sm text-[#b5c6c0]">
+							<b className="text-background">{networkTitle(net)}</b>{" "}
+							<span className="font-mono text-sm text-background/70">
 								{net.cidr}
 							</span>
-							<span className="text-sm text-[#b5c6c0]">, every house</span>
+							<span className="text-sm text-background/70">, every house</span>
 						</span>
-						<span className="text-sm text-[#cfe0d9]">
+						<span className="text-sm text-background/80">
 							{state === "full"
 								? `${role} reaches every linked device`
 								: `Linked devices keep their role here: ${role} reaches the same as at home`}

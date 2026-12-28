@@ -1,13 +1,11 @@
+import { Button, cn, Textarea } from "@viktorbarzin/ui";
 import { type ReactNode, useId, useState } from "react";
-
 import { EndDatePicker } from "#/components/end-date-picker";
+import { Icon } from "#/components/icon";
+import { NativeSelect } from "#/components/native-select";
 import { ErrorText } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
-import { Icon } from "#/components/ui/icon";
-import { Select } from "#/components/ui/select";
-import { Textarea } from "#/components/ui/textarea";
+import { StatusBadge } from "#/components/status-badge";
 import type { HostNames } from "#/lib/access";
 import {
 	type AdminRequestCard,
@@ -16,7 +14,6 @@ import {
 } from "#/lib/registry";
 import { isRole, ROLES, type Role } from "#/lib/roles";
 import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import {
 	cardDevice,
 	currentRole,
@@ -36,7 +33,7 @@ function Avatar({ name }: { name: string }) {
 	return (
 		<span
 			aria-hidden="true"
-			className="grid size-9 shrink-0 place-items-center rounded-full bg-sky font-bold text-[#32575e] dark:text-foreground"
+			className="grid size-9 shrink-0 place-items-center rounded-full bg-muted font-bold text-foreground"
 		>
 			{name.slice(0, 1).toUpperCase()}
 		</span>
@@ -58,7 +55,7 @@ function Notice({
 			className={cn(
 				"mt-3 rounded-lg px-3.5 py-2.5 text-[15px]",
 				tone === "warn"
-					? "border border-gold/30 bg-honey text-gold"
+					? "border border-warning/30 bg-warning-soft text-warning"
 					: "bg-muted text-foreground",
 			)}
 		>
@@ -125,9 +122,13 @@ export function RequestCard({
 						<b>{device}</b>
 					</h3>
 					{card.newcomer ? (
-						<Badge tone="sky" className="mt-1 text-xs" data-testid="newcomer">
+						<StatusBadge
+							tone="info"
+							className="mt-1 text-xs"
+							data-testid="newcomer"
+						>
 							Newcomer
-						</Badge>
+						</StatusBadge>
 					) : null}
 				</div>
 				<time
@@ -246,7 +247,7 @@ export function RequestCard({
 						className="flex flex-col gap-1.5 text-[15px] font-bold"
 					>
 						Role
-						<Select
+						<NativeSelect
 							id={`${ids}-role`}
 							aria-label="Role to approve"
 							className="w-auto max-w-64"
@@ -260,7 +261,7 @@ export function RequestCard({
 									{r}
 								</option>
 							))}
-						</Select>
+						</NativeSelect>
 					</label>
 					{role !== card.role ? (
 						<p className="text-[15px]" data-testid="changed-gain">
@@ -362,12 +363,12 @@ function approvedEnd(endsAt: string | null, timeZone: string): string {
 
 const STATUS: Record<
 	Exclude<RoleRequestView["status"], "open">,
-	{ label: string; tone: "green" | "clay" | "soft" }
+	{ label: string; tone: "success" | "danger" | "muted" }
 > = {
-	approved: { label: "Approved", tone: "green" },
-	refused: { label: "Refused", tone: "clay" },
-	cancelled: { label: "Cancelled", tone: "soft" },
-	replaced: { label: "Replaced", tone: "soft" },
+	approved: { label: "Approved", tone: "success" },
+	refused: { label: "Refused", tone: "danger" },
+	cancelled: { label: "Cancelled", tone: "muted" },
+	replaced: { label: "Replaced", tone: "muted" },
 };
 
 /** One decided request in "Recent decisions": the outcome, what was asked and what was given, and the note. */
@@ -387,9 +388,9 @@ export function DecidedRequest({ request }: { request: RoleRequestView }) {
 			className="border-t py-3.5 first:border-t-0 first:pt-0 last:pb-0"
 		>
 			<div className="flex flex-wrap items-center gap-2">
-				<Badge tone={status.tone} className="text-xs">
+				<StatusBadge tone={status.tone} className="text-xs">
 					{status.label}
-				</Badge>
+				</StatusBadge>
 				{request.decidedAt ? (
 					<span className="text-sm text-muted-foreground">
 						{formatWhen(request.decidedAt, timeZone)}

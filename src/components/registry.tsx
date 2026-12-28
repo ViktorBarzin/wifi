@@ -1,10 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CLIENT_ID_HEADER, clientId } from "@viktorbarzin/realtime/client";
+import { Button, Input } from "@viktorbarzin/ui";
 import { useState } from "react";
-
-import { Button } from "#/components/ui/button";
-import { Input } from "#/components/ui/input";
-import { Select } from "#/components/ui/select";
+import { NativeSelect } from "#/components/native-select";
 import { deviceKeys } from "#/lib/query-keys";
 import type { SuggestionDevice } from "#/lib/registry";
 import { isRole, ROLES, type Role } from "#/lib/roles";
@@ -42,7 +40,7 @@ export function RoleSelect({
 	onChange: (role: Role | null) => void;
 }) {
 	return (
-		<Select
+		<NativeSelect
 			aria-label={label}
 			className="min-h-9 w-auto py-1 text-sm"
 			value={value ?? "guest"}
@@ -58,7 +56,7 @@ export function RoleSelect({
 					{role}
 				</option>
 			))}
-		</Select>
+		</NativeSelect>
 	);
 }
 
@@ -186,7 +184,7 @@ export function MergeForm({
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="flex items-center gap-2 font-semibold">
 					Name
-					<Select
+					<NativeSelect
 						aria-label="Name to keep"
 						className="min-h-9 w-auto py-1 text-sm"
 						value={name ?? ""}
@@ -199,11 +197,11 @@ export function MergeForm({
 								{n ?? "no name"}
 							</option>
 						))}
-					</Select>
+					</NativeSelect>
 				</span>
 				<span className="flex items-center gap-2 font-semibold">
 					Owner
-					<Select
+					<NativeSelect
 						aria-label="Owner to keep"
 						className="min-h-9 w-auto py-1 text-sm"
 						value={ownerId ?? ""}
@@ -216,7 +214,7 @@ export function MergeForm({
 								{o?.name ?? "nobody"}
 							</option>
 						))}
-					</Select>
+					</NativeSelect>
 				</span>
 				{admin ? (
 					<span className="flex items-center gap-2 font-semibold">

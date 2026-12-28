@@ -78,24 +78,21 @@ test("off every site's home Wi-Fi the page says so and offers no buttons", async
 	await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
-test("the header keeps the title and a long email apart on a phone", async ({
+test("on a phone the tab bar leads to Account, which shows a long email inside the screen", async ({
 	browser,
 }) => {
 	const email = "a-long-family-member-name@example.com";
 	await addUser(email, [app.usersGroup]);
 	const page = await signedInPage(browser, email);
 	await page.setViewportSize({ width: 390, height: 800 });
-	const user = page.getByTestId("username");
-	await expect(user).toHaveText(email);
-	const title = await page
-		.getByRole("link", { name: app.displayName, exact: true })
-		.boundingBox();
+	const account = page.getByRole("link", { name: "Account", exact: true });
+	await expect(account).toBeVisible();
+	await account.click();
+	await page.waitForURL("**/account");
+	const user = page.getByRole("main").getByText(email);
+	await expect(user).toBeVisible();
 	const name = await user.boundingBox();
-	if (!title || !name) throw new Error("header not laid out");
-	// Side by side with a gap, or the email on a line of its own below.
-	const apart =
-		name.x >= title.x + title.width + 8 || name.y >= title.y + title.height;
-	expect(apart).toBe(true);
+	if (!name) throw new Error("account page not laid out");
 	expect(name.x + name.width).toBeLessThanOrEqual(390);
 });
 

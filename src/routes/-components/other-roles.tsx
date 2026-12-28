@@ -1,8 +1,7 @@
 import { Link } from "@tanstack/react-router";
-
+import { Icon } from "#/components/icon";
 import { RoleBadge } from "#/components/role-badge";
 import { destinationList } from "#/components/role-reach-list";
-import { Icon } from "#/components/ui/icon";
 import {
 	addsNothing,
 	compareRoles,

@@ -1,13 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { Button, Card, CardContent } from "@viktorbarzin/ui";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useState, useSyncExternalStore } from "react";
-
 import { app } from "#/app.config";
+import { Icon } from "#/components/icon";
 import { PageError } from "#/components/page-error";
-import { PageHeader } from "#/components/page-header";
-import { Button } from "#/components/ui/button";
-import { Card } from "#/components/ui/card";
-import { Icon } from "#/components/ui/icon";
 import { deviceKeys } from "#/lib/query-keys";
 import type { TailnetStatusView } from "#/lib/registry";
 import { formatWhen, useTimeZone } from "#/lib/time-zone";
@@ -130,8 +128,9 @@ function DevicesPage() {
 	return (
 		<div data-testid="admin-home">
 			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
 				title="All devices"
-				lead={
+				description={
 					<>
 						{list.length} device{list.length === 1 ? "" : "s"} across{" "}
 						{houses.size} house{houses.size === 1 ? "" : "s"}. Pick one to see
@@ -140,11 +139,13 @@ function DevicesPage() {
 					</>
 				}
 				actions={
-					<Button variant="outline" asChild>
-						<Link to="/admin/requests">
-							Role requests
-							<Icon name="arrow" />
-						</Link>
+					<Button
+						variant="outline"
+						nativeButton={false}
+						render={<Link to="/admin/requests" />}
+					>
+						Role requests
+						<Icon name="arrow" />
 					</Button>
 				}
 			/>
@@ -175,10 +176,12 @@ function DevicesPage() {
 					{wide ? (
 						<div className="sticky top-6 max-h-[calc(100vh-3rem)] min-w-0 overflow-y-auto rounded-xl">
 							{detail ?? (
-								<Card className="text-[15px] text-muted-foreground">
-									Pick a device to see and change its name, role, owner, tailnet
-									node and fixed addresses, its open ports, what its role would
-									block and what it reaches.
+								<Card>
+									<CardContent className="text-[15px] text-muted-foreground">
+										Pick a device to see and change its name, role, owner,
+										tailnet node and fixed addresses, its open ports, what its
+										role would block and what it reaches.
+									</CardContent>
 								</Card>
 							)}
 						</div>
@@ -200,21 +203,23 @@ function TailnetPushFailing({ status }: { status: TailnetStatusView }) {
 	return (
 		<Card
 			role="alert"
-			className="mb-4 flex items-start gap-3 border-rose bg-rose/40 text-[15px]"
+			className="mb-4 border-destructive/30 bg-destructive/10"
 			data-testid="tailnet-push-failing"
 		>
-			<Icon name="alert" className="mt-0.5 text-clay" />
-			<p>
-				The tailnet push failed at{" "}
-				{status.lastErrorAt === null
-					? "never"
-					: formatWhen(status.lastErrorAt, timeZone)}
-				: {status.lastError}. The tailnet keeps{" "}
-				{status.lastInSyncAt === null
-					? "the policy it had before the registry's first push"
-					: `the policy from ${formatWhen(status.lastInSyncAt, timeZone)}`}
-				, so no role or link change reaches it until this clears.
-			</p>
+			<CardContent className="flex items-start gap-3 text-[15px]">
+				<Icon name="alert" className="mt-0.5 text-destructive" />
+				<p>
+					The tailnet push failed at{" "}
+					{status.lastErrorAt === null
+						? "never"
+						: formatWhen(status.lastErrorAt, timeZone)}
+					: {status.lastError}. The tailnet keeps{" "}
+					{status.lastInSyncAt === null
+						? "the policy it had before the registry's first push"
+						: `the policy from ${formatWhen(status.lastInSyncAt, timeZone)}`}
+					, so no role or link change reaches it until this clears.
+				</p>
+			</CardContent>
 		</Card>
 	);
 }

@@ -1,4 +1,5 @@
-import { Icon } from "#/components/ui/icon";
+import { cn } from "@viktorbarzin/ui";
+import { Icon } from "#/components/icon";
 import {
 	addsNothing,
 	type Destination,
@@ -6,7 +7,6 @@ import {
 	type HostNames,
 	type RoleOrGuest,
 } from "#/lib/access";
-import { cn } from "#/lib/utils";
 
 /** "file-server: file shares": who, then what for. */
 export function destinationLabel(d: Destination): string {
@@ -45,7 +45,10 @@ export function DestinationLine({
 				<Icon
 					name={mark}
 					size={18}
-					className={cn("mt-0.5", mark === "minus" ? "text-clay" : "text-leaf")}
+					className={cn(
+						"mt-0.5",
+						mark === "minus" ? "text-destructive" : "text-success",
+					)}
 				/>
 			) : null}
 			<span className="min-w-0">

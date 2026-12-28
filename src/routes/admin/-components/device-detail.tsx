@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Button, cn, Input } from "@viktorbarzin/ui";
 import { type ReactNode, useState } from "react";
-
+import { Icon } from "#/components/icon";
+import { NativeSelect } from "#/components/native-select";
 import {
 	ErrorText,
 	RenameForm,
@@ -9,10 +11,6 @@ import {
 	writeHeaders,
 } from "#/components/registry";
 import { RoleReachList } from "#/components/role-reach-list";
-import { Button } from "#/components/ui/button";
-import { Icon } from "#/components/ui/icon";
-import { Input } from "#/components/ui/input";
-import { Select } from "#/components/ui/select";
 import { type HostNames, siteLabel } from "#/lib/access";
 import { portUrl } from "#/lib/ports";
 import { deviceKeys } from "#/lib/query-keys";
@@ -25,7 +23,6 @@ import type {
 } from "#/lib/registry";
 import type { Role } from "#/lib/roles";
 import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import {
 	deleteKnownDevice,
 	setKnownDeviceOwner,
@@ -189,7 +186,7 @@ export function DeviceDetail({
 					<ErrorText error={role.error} />
 				</Field>
 				<Field label="Owner">
-					<Select
+					<NativeSelect
 						aria-label={`Owner of ${key}`}
 						className="w-auto max-w-64 min-w-40"
 						value={device.owner?.id ?? ""}
@@ -206,7 +203,7 @@ export function DeviceDetail({
 								{p.name}
 							</option>
 						))}
-					</Select>
+					</NativeSelect>
 					<p
 						className="mt-1.5 text-sm text-muted-foreground"
 						data-testid="owner-line"
@@ -367,7 +364,7 @@ export function DeviceDetail({
 					<p className="text-[15px] text-muted-foreground">Nothing so far.</p>
 				) : (
 					<>
-						<p className="flex items-baseline gap-2.5 rounded-md bg-honey px-3 py-2.5 text-gold">
+						<p className="flex items-baseline gap-2.5 rounded-md bg-warning-soft px-3 py-2.5 text-warning">
 							<b className="text-lg">{blocked}</b>
 							<span>connections in all</span>
 						</p>

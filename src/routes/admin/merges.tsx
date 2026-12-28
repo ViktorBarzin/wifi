@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import {
+	Button,
+	Card,
+	CardContent,
+	CardDescription,
+	CardTitle,
+} from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useState } from "react";
-
 import { app } from "#/app.config";
-import { EmptyState } from "#/components/empty-state";
+import { Icon } from "#/components/icon";
+import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
-import { PageHeader } from "#/components/page-header";
 import {
 	deviceTitle,
 	ErrorText,
@@ -13,10 +21,6 @@ import {
 	writeHeaders,
 } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
-import { Button } from "#/components/ui/button";
-import { Card, CardLead, CardTitle } from "#/components/ui/card";
-import { Icon } from "#/components/ui/icon";
-import { Select } from "#/components/ui/select";
 import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import type {
@@ -78,8 +82,9 @@ function MergesPage() {
 	return (
 		<>
 			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
 				title="Merges"
-				lead="A new MAC often belongs to a device the registry knows already. Nothing merges until someone confirms it, and a merge keeps every MAC and sighting of both devices. You pick the name, owner and role that stay."
+				description="A new MAC often belongs to a device the registry knows already. Nothing merges until someone confirms it, and a merge keeps every MAC and sighting of both devices. You pick the name, owner and role that stay."
 			/>
 			<h2 className="mb-3 text-2xl font-bold">Suggestions</h2>
 			{suggestions.data && suggestions.data.length > 0 ? (
@@ -90,10 +95,15 @@ function MergesPage() {
 				</ul>
 			) : (
 				<div className="mb-8" data-testid="no-suggestions">
-					<EmptyState title="No open suggestions">
-						When a new MAC looks like a device the registry knows, it shows here
-						with the evidence.
-					</EmptyState>
+					<EmptyState
+						title="No open suggestions"
+						text={
+							<>
+								When a new MAC looks like a device the registry knows, it shows
+								here with the evidence.
+							</>
+						}
+					/>
 				</div>
 			)}
 			<ManualMerge devices={devices.data ?? []} />
@@ -143,46 +153,48 @@ function Suggestion({ suggestion: s }: { suggestion: MergeSuggestionView }) {
 	return (
 		<li data-testid="suggestion" className="min-w-0">
 			<Card>
-				<p className="text-[17px]">
-					<b>{deviceTitle(s.device)}</b> is probably{" "}
-					<b>{deviceTitle(s.target)}</b>.
-				</p>
-				<div className="mt-3 grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-					<MergeEnd label="Merge away" device={s.device} />
-					<Icon
-						name="arrow"
-						className="justify-self-center text-muted-foreground max-md:rotate-90"
-					/>
-					<MergeEnd label="Into" device={s.target} />
-				</div>
-				<h3 className="mt-4 text-sm font-bold text-muted-foreground">
-					Why we think so
-				</h3>
-				<ul
-					className="mt-1 flex flex-col gap-1 text-[15px]"
-					data-testid="evidence"
-				>
-					{s.evidence.map((e) => (
-						<li key={e} className="flex items-start gap-2">
-							<Icon name="check" size={18} className="mt-0.5 text-leaf" />
-							{e}
-						</li>
-					))}
-				</ul>
-				<div className="mt-4 border-t pt-4">
-					<MergeForm source={s.device} target={s.target} admin />
-				</div>
-				<div className="mt-3">
-					<Button
-						size="sm"
-						variant="ghost"
-						disabled={dismiss.isPending}
-						onClick={() => dismiss.mutate()}
+				<CardContent>
+					<p className="text-[17px]">
+						<b>{deviceTitle(s.device)}</b> is probably{" "}
+						<b>{deviceTitle(s.target)}</b>.
+					</p>
+					<div className="mt-3 grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+						<MergeEnd label="Merge away" device={s.device} />
+						<Icon
+							name="arrow"
+							className="justify-self-center text-muted-foreground max-md:rotate-90"
+						/>
+						<MergeEnd label="Into" device={s.target} />
+					</div>
+					<h3 className="mt-4 text-sm font-bold text-muted-foreground">
+						Why we think so
+					</h3>
+					<ul
+						className="mt-1 flex flex-col gap-1 text-[15px]"
+						data-testid="evidence"
 					>
-						Not the same device
-					</Button>
-				</div>
-				<ErrorText error={dismiss.error} />
+						{s.evidence.map((e) => (
+							<li key={e} className="flex items-start gap-2">
+								<Icon name="check" size={18} className="mt-0.5 text-success" />
+								{e}
+							</li>
+						))}
+					</ul>
+					<div className="mt-4 border-t pt-4">
+						<MergeForm source={s.device} target={s.target} admin />
+					</div>
+					<div className="mt-3">
+						<Button
+							size="sm"
+							variant="ghost"
+							disabled={dismiss.isPending}
+							onClick={() => dismiss.mutate()}
+						>
+							Not the same device
+						</Button>
+					</div>
+					<ErrorText error={dismiss.error} />
+				</CardContent>
 			</Card>
 		</li>
 	);
@@ -221,7 +233,7 @@ function ManualMerge({ devices }: { devices: KnownDeviceView[] }) {
 			className="flex min-w-0 flex-col gap-1.5 text-[15px] font-bold"
 		>
 			{text}
-			<Select
+			<NativeSelect
 				id={id}
 				aria-label={label}
 				value={value}
@@ -233,46 +245,48 @@ function ManualMerge({ devices }: { devices: KnownDeviceView[] }) {
 						{optionLabel(d)}
 					</option>
 				))}
-			</Select>
+			</NativeSelect>
 		</label>
 	);
 	return (
-		<Card className="flex flex-col gap-4">
-			<div>
-				<CardTitle>Merge any two devices</CardTitle>
-				<CardLead>
-					For two devices the registry did not link, such as a phone that
-					changed its private address.
-				</CardLead>
-			</div>
-			<div className="grid gap-3 md:grid-cols-2">
-				{select(
-					"merge-source",
-					"Device to merge away",
-					"Merge away",
-					sourceId,
-					setSourceId,
-				)}
-				{select(
-					"merge-target",
-					"Device to keep",
-					"Into",
-					targetId,
-					setTargetId,
-				)}
-			</div>
-			{source && target && source.id !== target.id ? (
-				<MergeForm
-					key={`${source.id}-${target.id}`}
-					source={asSuggestionDevice(source)}
-					target={asSuggestionDevice(target)}
-					admin
-					onDone={() => {
-						setSourceId("");
-						setTargetId("");
-					}}
-				/>
-			) : null}
+		<Card>
+			<CardContent className="flex flex-col gap-4">
+				<div>
+					<CardTitle>Merge any two devices</CardTitle>
+					<CardDescription>
+						For two devices the registry did not link, such as a phone that
+						changed its private address.
+					</CardDescription>
+				</div>
+				<div className="grid gap-3 md:grid-cols-2">
+					{select(
+						"merge-source",
+						"Device to merge away",
+						"Merge away",
+						sourceId,
+						setSourceId,
+					)}
+					{select(
+						"merge-target",
+						"Device to keep",
+						"Into",
+						targetId,
+						setTargetId,
+					)}
+				</div>
+				{source && target && source.id !== target.id ? (
+					<MergeForm
+						key={`${source.id}-${target.id}`}
+						source={asSuggestionDevice(source)}
+						target={asSuggestionDevice(target)}
+						admin
+						onDone={() => {
+							setSourceId("");
+							setTargetId("");
+						}}
+					/>
+				) : null}
+			</CardContent>
 		</Card>
 	);
 }

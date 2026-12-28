@@ -1,6 +1,6 @@
-import { KeyGlyph, RingGlyph } from "#/components/ui/icon";
+import { cn } from "@viktorbarzin/ui";
+import { KeyGlyph, RingGlyph } from "#/components/icon";
 import type { Role } from "#/lib/roles";
-import { cn } from "#/lib/utils";
 
 /**
  * A role as a coloured chip with a key; no role (null) is a guest, drawn

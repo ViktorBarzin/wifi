@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-
-import { EmptyState } from "#/components/empty-state";
+import {
+	Button,
+	Card,
+	CardContent,
+	CardDescription,
+	CardTitle,
+} from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { networkTitle } from "#/components/house-map";
+import { Icon } from "#/components/icon";
 import { ErrorText, writeHeaders } from "#/components/registry";
 import { RequestTimeline } from "#/components/request-timeline";
 import { RoleReachList } from "#/components/role-reach-list";
-import { Button } from "#/components/ui/button";
-import { Card, CardLead, CardTitle } from "#/components/ui/card";
-import { Icon } from "#/components/ui/icon";
 import { networkOf } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import type { RoleRequestView, ThisDeviceView } from "#/lib/registry";
@@ -68,22 +72,27 @@ function Home() {
 	if (!here)
 		return (
 			<EmptyState
-				art
+				icon={<Icon name="home" />}
 				title="This device is not on a home network"
 				action={
 					nav.member ? (
-						<Button asChild variant="outline">
-							<Link to="/devices">See my devices</Link>
+						<Button
+							variant="outline"
+							nativeButton={false}
+							render={<Link to="/devices" />}
+						>
+							See my devices
 						</Button>
 					) : null
 				}
-			>
-				<p data-testid="device-unknown">
-					{data.ip ? `Its address is ${data.ip}. ` : ""}Open this page on a
-					device connected to the home Wi-Fi of any house to see its role and
-					change it.
-				</p>
-			</EmptyState>
+				text={
+					<p data-testid="device-unknown">
+						{data.ip ? `Its address is ${data.ip}. ` : ""}Open this page on a
+						device connected to the home Wi-Fi of any house to see its role and
+						change it.
+					</p>
+				}
+			/>
 		);
 
 	const net = map.data ? networkOf(here.ip, map.data.networks) : null;
@@ -97,44 +106,52 @@ function Home() {
 			<div className="grid gap-5 md:grid-cols-2 md:gap-6">
 				<div className="flex min-w-0 flex-col gap-5 max-md:contents md:gap-6">
 					<Card data-testid="reaches-now" className="order-1">
-						<CardTitle>What it reaches now</CardTitle>
-						<CardLead>
-							{here.device.role === null
-								? "No role yet, so it is a guest."
-								: `As ${here.device.role}, at every house and on the tailnet.`}
-						</CardLead>
-						<div className="mt-4">
-							<RoleReachList
-								role={here.device.role ?? "guest"}
-								hostNames={data.hostNames}
-								showBasics
-							/>
-						</div>
-						{nav.member ? (
-							<Link
-								to="/access"
-								className="mt-4 inline-flex items-center gap-2 font-bold text-primary hover:underline"
-							>
-								Compare roles and networks
-								<Icon name="arrow" size={18} />
-							</Link>
-						) : null}
+						<CardContent>
+							<CardTitle>What it reaches now</CardTitle>
+							<CardDescription>
+								{here.device.role === null
+									? "No role yet, so it is a guest."
+									: `As ${here.device.role}, at every house and on the tailnet.`}
+							</CardDescription>
+							<div className="mt-4">
+								<RoleReachList
+									role={here.device.role ?? "guest"}
+									hostNames={data.hostNames}
+									showBasics
+								/>
+							</div>
+							{nav.member ? (
+								<Link
+									to="/access"
+									className="mt-4 inline-flex items-center gap-2 font-bold text-primary hover:underline"
+								>
+									Compare roles and networks
+									<Icon name="arrow" size={18} />
+								</Link>
+							) : null}
+						</CardContent>
 					</Card>
 					{nav.member ? (
 						<Card className="order-4">
-							<CardTitle>What another role would add</CardTitle>
-							<div className="mt-2">
-								<OtherRoles
-									deviceId={here.device.id}
-									current={here.device.role}
-									hostNames={data.hostNames}
-								/>
-							</div>
-							<Button asChild className="mt-4">
-								<Link to="/request" search={{ device: here.device.id }}>
+							<CardContent>
+								<CardTitle>What another role would add</CardTitle>
+								<div className="mt-2">
+									<OtherRoles
+										deviceId={here.device.id}
+										current={here.device.role}
+										hostNames={data.hostNames}
+									/>
+								</div>
+								<Button
+									className="mt-4"
+									nativeButton={false}
+									render={
+										<Link to="/request" search={{ device: here.device.id }} />
+									}
+								>
 									Ask for another role
-								</Link>
-							</Button>
+								</Button>
+							</CardContent>
 						</Card>
 					) : null}
 				</div>
@@ -167,34 +184,39 @@ function Landing({
 	here: ThisDeviceView | null;
 }) {
 	const signIn = (
-		<Button asChild size="lg">
-			<a href={nav.signInUrl}>
-				<Icon name="user" size={18} />
-				Sign in
-			</a>
+		<Button size="lg" nativeButton={false} render={<a href={nav.signInUrl} />}>
+			<Icon name="user" size={18} />
+			Sign in
 		</Button>
 	);
 	if (!here)
 		return (
-			<EmptyState art title="Your devices and their roles" action={signIn}>
-				<p data-testid="device-unknown">
-					This device is not on the home Wi-Fi of any house. Sign in to see the
-					devices you own and ask for a role.
-				</p>
-			</EmptyState>
+			<EmptyState
+				icon={<Icon name="home" />}
+				title="Your devices and their roles"
+				action={signIn}
+				text={
+					<p data-testid="device-unknown">
+						This device is not on the home Wi-Fi of any house. Sign in to see
+						the devices you own and ask for a role.
+					</p>
+				}
+			/>
 		);
 	return (
 		<div className="flex flex-col gap-5 md:gap-6">
 			<DeviceHero here={here} network={here.ip} />
-			<Card className="flex flex-wrap items-center justify-between gap-4">
-				<div>
-					<CardTitle>Sign in to use your role on this device</CardTitle>
-					<CardLead>
-						A role decides what a device reaches beyond the basics. Sign in to
-						give this device your role or ask for another one.
-					</CardLead>
-				</div>
-				{signIn}
+			<Card>
+				<CardContent className="flex flex-wrap items-center justify-between gap-4">
+					<div>
+						<CardTitle>Sign in to use your role on this device</CardTitle>
+						<CardDescription>
+							A role decides what a device reaches beyond the basics. Sign in to
+							give this device your role or ask for another one.
+						</CardDescription>
+					</div>
+					{signIn}
+				</CardContent>
 			</Card>
 		</div>
 	);
@@ -219,27 +241,29 @@ function OpenRequest({
 			queryClient.invalidateQueries({ queryKey: deviceKeys.all }),
 	});
 	return (
-		<Card data-testid="open-request" className="bg-honey/50">
-			<CardTitle className="mb-3">
-				{mine ? "Your request" : `${request.requesterName}'s request`}
-			</CardTitle>
-			<RequestTimeline
-				request={request}
-				onWithdraw={
-					mine && !withdraw.isPending ? () => withdraw.mutate() : undefined
-				}
-			/>
-			{mine && request.deviceId ? (
-				<Link
-					to="/request"
-					search={{ device: request.deviceId }}
-					className="mt-3 inline-flex items-center gap-2 font-bold text-primary hover:underline"
-				>
-					Change the request
-					<Icon name="arrow" size={18} />
-				</Link>
-			) : null}
-			<ErrorText error={withdraw.error} />
+		<Card data-testid="open-request" className="bg-warning-soft/50">
+			<CardContent>
+				<CardTitle className="mb-3">
+					{mine ? "Your request" : `${request.requesterName}'s request`}
+				</CardTitle>
+				<RequestTimeline
+					request={request}
+					onWithdraw={
+						mine && !withdraw.isPending ? () => withdraw.mutate() : undefined
+					}
+				/>
+				{mine && request.deviceId ? (
+					<Link
+						to="/request"
+						search={{ device: request.deviceId }}
+						className="mt-3 inline-flex items-center gap-2 font-bold text-primary hover:underline"
+					>
+						Change the request
+						<Icon name="arrow" size={18} />
+					</Link>
+				) : null}
+				<ErrorText error={withdraw.error} />
+			</CardContent>
 		</Card>
 	);
 }
@@ -276,60 +300,65 @@ function OwnRole({
 	const claimable = owner === null && (current === null || current === mine);
 	const hasMine = current === mine && here.device.roleEndsAt === null;
 	return (
-		<Card data-testid="own-role" className="border-mint bg-mint/60">
-			<CardTitle>{hasMine ? "It has your role" : "Skip the wait"}</CardTitle>
-			<p className="mt-2 text-[15px]">
-				{hasMine ? (
-					<>
-						This device has your own role, <b>{mine}</b>. You can make it a
-						guest again at any time.
-					</>
-				) : (
-					<>
-						<b>{mine}</b> is your own role. You can give it to the device you
-						are on yourself, no request needed.
-						{here.device.roleEndsAt !== null && current === mine
-							? " That also removes its end date."
-							: ""}
-					</>
-				)}
-			</p>
-			{owner !== null && owner.id === personId ? (
-				<p className="mt-3 flex items-center gap-2 text-sm text-leaf">
-					<Icon name="check" size={17} />
-					This device is yours.
+		<Card
+			data-testid="own-role"
+			className="border-success-soft bg-success-soft/60"
+		>
+			<CardContent>
+				<CardTitle>{hasMine ? "It has your role" : "Skip the wait"}</CardTitle>
+				<p className="mt-2 text-[15px]">
+					{hasMine ? (
+						<>
+							This device has your own role, <b>{mine}</b>. You can make it a
+							guest again at any time.
+						</>
+					) : (
+						<>
+							<b>{mine}</b> is your own role. You can give it to the device you
+							are on yourself, no request needed.
+							{here.device.roleEndsAt !== null && current === mine
+								? " That also removes its end date."
+								: ""}
+						</>
+					)}
 				</p>
-			) : null}
-			<div className="mt-4 flex flex-wrap gap-2">
-				{claimable ? (
+				{owner !== null && owner.id === personId ? (
+					<p className="mt-3 flex items-center gap-2 text-sm text-success">
+						<Icon name="check" size={17} />
+						This device is yours.
+					</p>
+				) : null}
+				<div className="mt-4 flex flex-wrap gap-2">
+					{claimable ? (
+						<Button
+							variant="outline"
+							disabled={claim.isPending}
+							onClick={() => claim.mutate()}
+						>
+							Claim this device as mine
+						</Button>
+					) : null}
+					{hasMine ? null : (
+						<Button disabled={set.isPending} onClick={() => set.mutate(mine)}>
+							<Icon name="key" size={18} />
+							Give this device my role ({mine})
+						</Button>
+					)}
 					<Button
 						variant="outline"
-						disabled={claim.isPending}
-						onClick={() => claim.mutate()}
+						disabled={set.isPending || current === null}
+						onClick={() => set.mutate(null)}
 					>
-						Claim this device as mine
+						Make this device a guest
 					</Button>
+				</div>
+				{set.isError ? (
+					<p role="alert" className="mt-2 text-sm text-destructive">
+						Could not change the role: {set.error.message}
+					</p>
 				) : null}
-				{hasMine ? null : (
-					<Button disabled={set.isPending} onClick={() => set.mutate(mine)}>
-						<Icon name="key" size={18} />
-						Give this device my role ({mine})
-					</Button>
-				)}
-				<Button
-					variant="outline"
-					disabled={set.isPending || current === null}
-					onClick={() => set.mutate(null)}
-				>
-					Make this device a guest
-				</Button>
-			</div>
-			{set.isError ? (
-				<p role="alert" className="mt-2 text-sm text-destructive">
-					Could not change the role: {set.error.message}
-				</p>
-			) : null}
-			<ErrorText error={claim.error} />
+				<ErrorText error={claim.error} />
+			</CardContent>
 		</Card>
 	);
 }
@@ -337,18 +366,25 @@ function OwnRole({
 /** Signed in, not let in yet: the request form is the way in (request.newcomer-admitted). */
 function Newcomer({ deviceId }: { deviceId: string }) {
 	return (
-		<Card data-testid="newcomer" className="border-honey bg-honey/50">
-			<CardTitle>You are not let in yet</CardTitle>
-			<p className="mt-2 text-[15px]">
-				Ask for a role for this device. An admin decides; approving also lets
-				you in.
-			</p>
-			<Button asChild className="mt-4">
-				<Link to="/request" search={{ device: deviceId }}>
+		<Card
+			data-testid="newcomer"
+			className="border-warning-soft bg-warning-soft/50"
+		>
+			<CardContent>
+				<CardTitle>You are not let in yet</CardTitle>
+				<p className="mt-2 text-[15px]">
+					Ask for a role for this device. An admin decides; approving also lets
+					you in.
+				</p>
+				<Button
+					className="mt-4"
+					nativeButton={false}
+					render={<Link to="/request" search={{ device: deviceId }} />}
+				>
 					<Icon name="key" size={18} />
 					Ask for a role
-				</Link>
-			</Button>
+				</Button>
+			</CardContent>
 		</Card>
 	);
 }

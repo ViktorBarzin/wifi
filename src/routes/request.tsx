@@ -1,21 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Button, Card, CardContent, cn, Textarea } from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useId, useState } from "react";
 import { z } from "zod";
-
-import { EmptyState } from "#/components/empty-state";
 import { EndDatePicker } from "#/components/end-date-picker";
+import { Icon } from "#/components/icon";
 import { NowAfterPanel } from "#/components/now-after-panel";
-import { PageHeader } from "#/components/page-header";
 import { ErrorText, writeHeaders } from "#/components/registry";
 import { endText, RequestTimeline } from "#/components/request-timeline";
 import { RoleBadge } from "#/components/role-badge";
+import { StatusBadge } from "#/components/status-badge";
 import { TemporaryRole } from "#/components/temporary-role";
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
-import { Card } from "#/components/ui/card";
-import { Icon } from "#/components/ui/icon";
-import { Textarea } from "#/components/ui/textarea";
 import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import {
@@ -26,7 +23,6 @@ import {
 } from "#/lib/registry";
 import { ROLE_SUMMARY, ROLES, type Role } from "#/lib/roles";
 import { formatEndDate, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import { setOwnRole } from "#/server/registry.functions";
 import {
 	askForRole,
@@ -159,15 +155,23 @@ function RequestForm({ page }: { page: RequestPage }) {
 
 	return (
 		<>
-			<PageHeader title="Ask for a role" lead={lead} />
+			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
+				title="Ask for a role"
+				description={lead}
+			/>
 			{page.devices.length === 0 ? (
-				<EmptyState art title="No device to ask for">
-					<p data-testid="no-devices">
-						{page.newcomer
-							? "Open this page on the device that needs the role, while it is on a home Wi-Fi."
-							: "Open this page on a device while it is on a home Wi-Fi, or claim one of yours first. Then it shows up here."}
-					</p>
-				</EmptyState>
+				<EmptyState
+					icon={<Icon name="home" />}
+					title="No device to ask for"
+					text={
+						<p data-testid="no-devices">
+							{page.newcomer
+								? "Open this page on the device that needs the role, while it is on a home Wi-Fi."
+								: "Open this page on a device while it is on a home Wi-Fi, or claim one of yours first. Then it shows up here."}
+						</p>
+					}
+				/>
 			) : (
 				<form
 					data-testid="request-form"
@@ -177,173 +181,180 @@ function RequestForm({ page }: { page: RequestPage }) {
 						if (role !== null && deviceId !== "") ask.mutate();
 					}}
 				>
-					<Card className="flex flex-col gap-7">
-						<fieldset data-testid="device-choice">
-							<legend className="mb-2.5 text-[17px] font-bold">Device</legend>
-							<div className="grid gap-2.5 sm:grid-cols-2">
-								{page.devices.map((d) => (
-									<DeviceOption
-										key={d.device.id}
-										entry={d}
-										checked={d.device.id === deviceId}
-										onPick={() => {
-											setDeviceId(d.device.id);
-											setSent(null);
-											if (role !== null && hasForGood(d.device, role))
-												setRole(null);
-										}}
-									/>
-								))}
-							</div>
-							{open ? (
-								<p
-									data-testid="replaces"
-									className="mt-2.5 rounded-sm bg-honey px-3 py-2 text-sm text-gold"
-								>
-									{openIsMine
-										? "This replaces your open request"
-										: `This replaces ${open.requesterName}'s open request`}
-									: {open.role} {endText(open.endsAt, timeZone)}.
-								</p>
-							) : null}
-						</fieldset>
+					<Card>
+						<CardContent className="flex flex-col gap-7">
+							<fieldset data-testid="device-choice">
+								<legend className="mb-2.5 text-[17px] font-bold">Device</legend>
+								<div className="grid gap-2.5 sm:grid-cols-2">
+									{page.devices.map((d) => (
+										<DeviceOption
+											key={d.device.id}
+											entry={d}
+											checked={d.device.id === deviceId}
+											onPick={() => {
+												setDeviceId(d.device.id);
+												setSent(null);
+												if (role !== null && hasForGood(d.device, role))
+													setRole(null);
+											}}
+										/>
+									))}
+								</div>
+								{open ? (
+									<p
+										data-testid="replaces"
+										className="mt-2.5 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning"
+									>
+										{openIsMine
+											? "This replaces your open request"
+											: `This replaces ${open.requesterName}'s open request`}
+										: {open.role} {endText(open.endsAt, timeZone)}.
+									</p>
+								) : null}
+							</fieldset>
 
-						<fieldset data-testid="role-choice">
-							<legend className="mb-2.5 text-[17px] font-bold">Role</legend>
-							<div className="flex flex-col gap-2.5">
-								{ASKABLE_ROLES.map((r) => {
-									const now = device !== null && hasForGood(device, r);
-									return (
-										<label
-											key={r}
-											data-role={r}
-											className={cn(
-												"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-role has-[:checked]:bg-role-soft/40 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
-												now && "cursor-default bg-muted opacity-70",
-											)}
-										>
-											<input
-												type="radio"
-												name="role"
-												value={r}
-												checked={role === r}
-												disabled={now}
-												onChange={() => {
-													setRole(r);
-													setSent(null);
-												}}
-												className="mt-1 size-5 shrink-0 accent-[var(--role)]"
-											/>
-											<span className="min-w-0 text-[15px]">
-												<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-													<RoleBadge role={r} />
-													<span>{ROLE_SUMMARY[r]}</span>
+							<fieldset data-testid="role-choice">
+								<legend className="mb-2.5 text-[17px] font-bold">Role</legend>
+								<div className="flex flex-col gap-2.5">
+									{ASKABLE_ROLES.map((r) => {
+										const now = device !== null && hasForGood(device, r);
+										return (
+											<label
+												key={r}
+												data-role={r}
+												className={cn(
+													"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-role has-[:checked]:bg-role-soft/40 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
+													now && "cursor-default bg-muted opacity-70",
+												)}
+											>
+												<input
+													type="radio"
+													name="role"
+													value={r}
+													checked={role === r}
+													disabled={now}
+													onChange={() => {
+														setRole(r);
+														setSent(null);
+													}}
+													className="mt-1 size-5 shrink-0 accent-[var(--role)]"
+												/>
+												<span className="min-w-0 text-[15px]">
+													<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+														<RoleBadge role={r} />
+														<span>{ROLE_SUMMARY[r]}</span>
+													</span>
+													<span className="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">
+														{now
+															? "Its role now"
+															: addsText(from, r, page.hostNames)}
+													</span>
 												</span>
-												<span className="mt-1 block text-muted-foreground [overflow-wrap:anywhere]">
-													{now
-														? "Its role now"
-														: addsText(from, r, page.hostNames)}
-												</span>
-											</span>
-										</label>
-									);
-								})}
-							</div>
-						</fieldset>
+											</label>
+										);
+									})}
+								</div>
+							</fieldset>
 
-						<EndDatePicker
-							value={endsAt}
-							onChange={setEndsAt}
-							onDateMissing={setDateMissing}
-						/>
-
-						<div className="flex flex-col gap-2.5">
-							<label htmlFor={reasonId}>
-								<span className="text-[17px] font-bold">Reason</span>{" "}
-								<span className="text-sm text-muted-foreground">
-									optional, helps the admin decide
-								</span>
-							</label>
-							<Textarea
-								id={reasonId}
-								name="reason"
-								maxLength={REQUEST_TEXT_MAX}
-								placeholder="What do you need it for?"
-								value={reason}
-								onChange={(event) => setReason(event.target.value)}
+							<EndDatePicker
+								value={endsAt}
+								onChange={setEndsAt}
+								onDateMissing={setDateMissing}
 							/>
-						</div>
+
+							<div className="flex flex-col gap-2.5">
+								<label htmlFor={reasonId}>
+									<span className="text-[17px] font-bold">Reason</span>{" "}
+									<span className="text-sm text-muted-foreground">
+										optional, helps the admin decide
+									</span>
+								</label>
+								<Textarea
+									id={reasonId}
+									name="reason"
+									maxLength={REQUEST_TEXT_MAX}
+									placeholder="What do you need it for?"
+									value={reason}
+									onChange={(event) => setReason(event.target.value)}
+								/>
+							</div>
+						</CardContent>
 					</Card>
 
-					<Card className="flex flex-col gap-4 md:sticky md:top-6">
-						{device ? (
-							<NowAfterPanel
-								deviceLabel={device.label}
-								from={from}
-								fallbackNote={
-									device.roleEndsAt !== null ? (
-										<TemporaryRole
-											role={device.role}
-											endsAt={device.roleEndsAt}
-											fallback={device.roleFallback}
-										/>
-									) : undefined
-								}
-								to={role}
-								backTo={fallbackAfterApproval(device) ?? "guest"}
-								endsAt={endsAt}
-								hostNames={page.hostNames}
-							/>
-						) : null}
-						{ownShortcut && page.ownRole ? (
-							<div
-								data-testid="own-role-shortcut"
-								className="rounded-lg border bg-mint/60 p-3.5 text-[15px]"
-							>
-								<b>{page.ownRole}</b> is your own role. On this device you can
-								give it yourself without asking, with no end date.
-								<Button
-									type="button"
-									size="sm"
-									variant="outline"
-									className="mt-2.5 flex"
-									disabled={own.isPending}
-									onClick={() => page.ownRole && own.mutate(page.ownRole)}
+					<Card className="md:sticky md:top-6">
+						<CardContent className="flex flex-col gap-4">
+							{device ? (
+								<NowAfterPanel
+									deviceLabel={device.label}
+									from={from}
+									fallbackNote={
+										device.roleEndsAt !== null ? (
+											<TemporaryRole
+												role={device.role}
+												endsAt={device.roleEndsAt}
+												fallback={device.roleFallback}
+											/>
+										) : undefined
+									}
+									to={role}
+									backTo={fallbackAfterApproval(device) ?? "guest"}
+									endsAt={endsAt}
+									hostNames={page.hostNames}
+								/>
+							) : null}
+							{ownShortcut && page.ownRole ? (
+								<div
+									data-testid="own-role-shortcut"
+									className="rounded-lg border bg-success-soft/60 p-3.5 text-[15px]"
 								>
-									Give it {page.ownRole} now
-								</Button>
-								<ErrorText error={own.error} />
-							</div>
-						) : null}
-						{own.isSuccess ? (
-							<p role="status" className="text-[15px] text-leaf">
-								Done. {device?.label} has your role now, with no end date.
-							</p>
-						) : null}
-						<Button
-							type="submit"
-							size="lg"
-							disabled={
-								role === null || deviceId === "" || dateMissing || ask.isPending
-							}
-						>
-							{open ? "Replace the request" : "Send request"}
-						</Button>
-						{sent ? (
-							<p
-								role="status"
-								data-testid="request-sent"
-								className="rounded-sm bg-mint px-3 py-2 text-[15px] text-leaf"
+									<b>{page.ownRole}</b> is your own role. On this device you can
+									give it yourself without asking, with no end date.
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										className="mt-2.5 flex"
+										disabled={own.isPending}
+										onClick={() => page.ownRole && own.mutate(page.ownRole)}
+									>
+										Give it {page.ownRole} now
+									</Button>
+									<ErrorText error={own.error} />
+								</div>
+							) : null}
+							{own.isSuccess ? (
+								<p role="status" className="text-[15px] text-success">
+									Done. {device?.label} has your role now, with no end date.
+								</p>
+							) : null}
+							<Button
+								type="submit"
+								size="lg"
+								disabled={
+									role === null ||
+									deviceId === "" ||
+									dateMissing ||
+									ask.isPending
+								}
 							>
-								Sent: {sent.role} for {sent.deviceName}{" "}
-								{endText(sent.endsAt, timeZone)}. It shows below until an admin
-								decides.
+								{open ? "Replace the request" : "Send request"}
+							</Button>
+							{sent ? (
+								<p
+									role="status"
+									data-testid="request-sent"
+									className="rounded-sm bg-success-soft px-3 py-2 text-[15px] text-success"
+								>
+									Sent: {sent.role} for {sent.deviceName}{" "}
+									{endText(sent.endsAt, timeZone)}. It shows below until an
+									admin decides.
+								</p>
+							) : null}
+							<ErrorText error={ask.error} />
+							<p className="text-sm text-muted-foreground">
+								We email the admins now. You get an email when they decide.
 							</p>
-						) : null}
-						<ErrorText error={ask.error} />
-						<p className="text-sm text-muted-foreground">
-							We email the admins now. You get an email when they decide.
-						</p>
+						</CardContent>
 					</Card>
 				</form>
 			)}
@@ -369,7 +380,7 @@ function DeviceOption({
 			data-testid="device-option"
 			data-device-id={d.id}
 			className={cn(
-				"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-leaf has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
+				"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-success has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
 				blocked && "cursor-default bg-muted",
 			)}
 		>
@@ -380,15 +391,15 @@ function DeviceOption({
 				checked={checked}
 				disabled={blocked}
 				onChange={onPick}
-				className="mt-1 size-5 shrink-0 accent-[var(--leaf)]"
+				className="mt-1 size-5 shrink-0 accent-[var(--success)]"
 			/>
 			<span className="flex min-w-0 flex-col gap-1.5 text-[15px]">
 				<span className="flex flex-wrap items-center gap-2">
 					<b className="[overflow-wrap:anywhere]">{d.label}</b>
 					{entry.here ? (
-						<Badge tone="sky" className="text-xs">
+						<StatusBadge tone="info" className="text-xs">
 							This device
-						</Badge>
+						</StatusBadge>
 					) : null}
 				</span>
 				<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
@@ -433,22 +444,24 @@ function MyRequests({ requests }: { requests: RoleRequestView[] }) {
 				{requests.map((r) => (
 					<li key={r.id} data-testid="request-status" data-status={r.status}>
 						<Card className="h-full">
-							<RequestTimeline
-								request={r}
-								onWithdraw={
-									withdraw.isPending ? undefined : () => withdraw.mutate(r.id)
-								}
-							/>
-							{r.status !== "open" && r.deviceId ? (
-								<Link
-									to="/request"
-									search={{ device: r.deviceId, role: r.role }}
-									className="mt-3 inline-flex items-center gap-2 font-bold text-primary hover:underline"
-								>
-									Ask again
-									<Icon name="arrow" size={18} />
-								</Link>
-							) : null}
+							<CardContent>
+								<RequestTimeline
+									request={r}
+									onWithdraw={
+										withdraw.isPending ? undefined : () => withdraw.mutate(r.id)
+									}
+								/>
+								{r.status !== "open" && r.deviceId ? (
+									<Link
+										to="/request"
+										search={{ device: r.deviceId, role: r.role }}
+										className="mt-3 inline-flex items-center gap-2 font-bold text-primary hover:underline"
+									>
+										Ask again
+										<Icon name="arrow" size={18} />
+									</Link>
+								) : null}
+							</CardContent>
 						</Card>
 					</li>
 				))}

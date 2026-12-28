@@ -1,8 +1,7 @@
-import { Badge } from "#/components/ui/badge";
-import { Button } from "#/components/ui/button";
+import { Button, cn } from "@viktorbarzin/ui";
+import { StatusBadge } from "#/components/status-badge";
 import type { RequestStatus, RoleRequestView } from "#/lib/registry";
 import { formatEndDate, formatWhen, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import { RoleBadge } from "./role-badge";
 
 /** "until 4 Jan" or "with no end date". */
@@ -14,13 +13,13 @@ export function endText(endsAt: string | null, timeZone: string): string {
 
 const STATUS: Record<
 	RequestStatus,
-	{ label: string; tone: "amber" | "green" | "clay" | "soft" }
+	{ label: string; tone: "warning" | "success" | "danger" | "muted" }
 > = {
-	open: { label: "Waiting", tone: "amber" },
-	approved: { label: "Approved", tone: "green" },
-	refused: { label: "Refused", tone: "clay" },
-	replaced: { label: "Replaced", tone: "soft" },
-	cancelled: { label: "Cancelled", tone: "soft" },
+	open: { label: "Waiting", tone: "warning" },
+	approved: { label: "Approved", tone: "success" },
+	refused: { label: "Refused", tone: "danger" },
+	replaced: { label: "Replaced", tone: "muted" },
+	cancelled: { label: "Cancelled", tone: "muted" },
 };
 
 interface Step {
@@ -125,9 +124,9 @@ export function RequestTimeline({
 					for <b className="[overflow-wrap:anywhere]">{request.deviceName}</b>{" "}
 					{endText(request.endsAt, timeZone)}
 				</span>
-				<Badge tone={status.tone} className="ml-auto text-xs">
+				<StatusBadge tone={status.tone} className="ml-auto text-xs">
 					{status.label}
-				</Badge>
+				</StatusBadge>
 			</div>
 			<ol className="mt-4">
 				{steps.map((step, i) => (
@@ -137,14 +136,17 @@ export function RequestTimeline({
 						className={cn(
 							"relative pb-4 pl-8 last:pb-0",
 							"before:absolute before:top-1.5 before:left-1.5 before:size-3 before:rounded-full before:border-2",
-							step.state === "done" && "before:border-leaf before:bg-leaf",
+							step.state === "done" &&
+								"before:border-success before:bg-success",
 							step.state === "now" &&
-								"before:border-leaf before:bg-card before:shadow-[0_0_0_4px_var(--mint)]",
+								"before:border-success before:bg-card before:shadow-[0_0_0_4px_var(--success-soft)]",
 							step.state === "later" && "before:border-border before:bg-card",
 							i < steps.length - 1 &&
 								"after:absolute after:top-[22px] after:bottom-0.5 after:left-[11px] after:w-0.5",
 							i < steps.length - 1 &&
-								(step.state === "done" ? "after:bg-leaf" : "after:bg-border"),
+								(step.state === "done"
+									? "after:bg-success"
+									: "after:bg-border"),
 						)}
 					>
 						<div className="font-semibold">{step.title}</div>
@@ -152,7 +154,7 @@ export function RequestTimeline({
 							<div className="text-sm text-muted-foreground">{step.detail}</div>
 						) : null}
 						{step.quote ? (
-							<blockquote className="mt-1 font-serif text-[17px] [overflow-wrap:anywhere]">
+							<blockquote className="mt-1 text-[17px] [overflow-wrap:anywhere]">
 								"{step.quote}"
 							</blockquote>
 						) : null}

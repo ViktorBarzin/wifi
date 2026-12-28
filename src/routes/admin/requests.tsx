@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import type { PendingRequestView } from "@viktorbarzin/auth";
+import {
+	Button,
+	Card,
+	CardContent,
+	CardDescription,
+	CardTitle,
+} from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useState } from "react";
-
 import { app } from "#/app.config";
-import { EmptyState } from "#/components/empty-state";
+import { Icon } from "#/components/icon";
 import { PageError } from "#/components/page-error";
-import { PageHeader } from "#/components/page-header";
 import { ErrorText, writeHeaders } from "#/components/registry";
-import { Button } from "#/components/ui/button";
-import { Card, CardLead, CardTitle } from "#/components/ui/card";
-import { Icon } from "#/components/ui/icon";
 import { deviceKeys } from "#/lib/query-keys";
 import type { AdminRequestCard } from "#/lib/registry";
 import { formatWhen, useTimeZone } from "#/lib/time-zone";
@@ -112,18 +116,21 @@ function RequestsPage() {
 	return (
 		<div data-testid="admin-requests">
 			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
 				title="Role requests"
-				lead={
+				description={
 					cards.length > 0
 						? `${cards.length} waiting. You get an email for each new one; the person gets one when you decide.`
 						: "Nothing waiting. New requests appear here and in your email."
 				}
 				actions={
-					<Button variant="outline" asChild>
-						<Link to="/admin">
-							All devices
-							<Icon name="arrow" />
-						</Link>
+					<Button
+						variant="outline"
+						nativeButton={false}
+						render={<Link to="/admin" />}
+					>
+						All devices
+						<Icon name="arrow" />
 					</Button>
 				}
 			/>
@@ -135,10 +142,16 @@ function RequestsPage() {
 					{open.isError ? (
 						<ErrorText error={open.error} />
 					) : cards.length === 0 ? (
-						<EmptyState title="No open requests" art>
-							When someone asks for a role, their request shows here and you get
-							an email.
-						</EmptyState>
+						<EmptyState
+							icon={<Icon name="home" />}
+							title="No open requests"
+							text={
+								<>
+									When someone asks for a role, their request shows here and you
+									get an email.
+								</>
+							}
+						/>
 					) : (
 						cards.map((card) => (
 							<OpenRequest key={card.id} card={card} hostNames={hostNames} />
@@ -147,34 +160,40 @@ function RequestsPage() {
 				</div>
 				<div className="flex min-w-0 flex-col gap-4">
 					<Card>
-						<CardTitle>Recent decisions</CardTitle>
-						{(decided.data ?? []).length === 0 ? (
-							<CardLead>Nothing decided in the last 30 days.</CardLead>
-						) : (
-							<ul className="mt-3" data-testid="decided-requests">
-								{(decided.data ?? []).map((r) => (
-									<DecidedRequest key={r.id} request={r} />
-								))}
-							</ul>
-						)}
+						<CardContent>
+							<CardTitle>Recent decisions</CardTitle>
+							{(decided.data ?? []).length === 0 ? (
+								<CardDescription>
+									Nothing decided in the last 30 days.
+								</CardDescription>
+							) : (
+								<ul className="mt-3" data-testid="decided-requests">
+									{(decided.data ?? []).map((r) => (
+										<DecidedRequest key={r.id} request={r} />
+									))}
+								</ul>
+							)}
+						</CardContent>
 					</Card>
 					<Card>
-						<CardTitle>How deciding works</CardTitle>
-						<ul className="mt-3 flex flex-col text-[15px]">
-							{HOW.map((line) => (
-								<li
-									key={line}
-									className="flex items-start gap-2.5 border-t py-2.5 first:border-t-0 first:pt-0"
-								>
-									<Icon
-										name="check"
-										size={18}
-										className="mt-0.5 rounded-full bg-mint p-0.5 text-leaf"
-									/>
-									<span>{line}</span>
-								</li>
-							))}
-						</ul>
+						<CardContent>
+							<CardTitle>How deciding works</CardTitle>
+							<ul className="mt-3 flex flex-col text-[15px]">
+								{HOW.map((line) => (
+									<li
+										key={line}
+										className="flex items-start gap-2.5 border-t py-2.5 first:border-t-0 first:pt-0"
+									>
+										<Icon
+											name="check"
+											size={18}
+											className="mt-0.5 rounded-full bg-success-soft p-0.5 text-success"
+										/>
+										<span>{line}</span>
+									</li>
+								))}
+							</ul>
+						</CardContent>
 					</Card>
 				</div>
 			</div>

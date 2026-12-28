@@ -1,5 +1,5 @@
+import { cn } from "@viktorbarzin/ui";
 import type { ReactNode } from "react";
-
 import {
 	compareRoles,
 	type Destination,
@@ -8,7 +8,6 @@ import {
 	type RoleOrGuest,
 } from "#/lib/access";
 import { formatEndDate, useTimeZone } from "#/lib/time-zone";
-import { cn } from "#/lib/utils";
 import { RoleBadge } from "./role-badge";
 import { DestinationLine } from "./role-reach-list";
 
@@ -82,7 +81,7 @@ export function NowAfterPanel({
 								d={d}
 								className={cn(
 									removed.has(key(d)) &&
-										"text-clay line-through decoration-clay/70",
+										"text-destructive line-through decoration-destructive/70",
 								)}
 							/>
 						))}
@@ -104,7 +103,9 @@ export function NowAfterPanel({
 										key={key(d)}
 										d={d}
 										mark={added.has(key(d)) ? "plus" : undefined}
-										className={cn(added.has(key(d)) && "font-bold text-leaf")}
+										className={cn(
+											added.has(key(d)) && "font-bold text-success",
+										)}
 									/>
 								))}
 								{change && change.adds.length === 0 ? (

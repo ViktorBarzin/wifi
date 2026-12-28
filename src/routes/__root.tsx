@@ -5,10 +5,11 @@ import {
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
+import { colorModeScript } from "@viktorbarzin/ui/mode";
 import type { ReactNode } from "react";
 
 import { app } from "#/app.config";
-import { AppShell } from "#/components/app-shell";
+import { AppFrame } from "#/components/app-frame";
 import { Telemetry } from "#/components/telemetry";
 import { deviceKeys } from "#/lib/query-keys";
 import { getNavState } from "#/server/access.functions";
@@ -33,7 +34,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 		],
 	}),
 	// Telemetry settings, once per document load (sign-in reloads the page),
-	// and the first page's navigation state, so the header renders on the server.
+	// and the first page's navigation state, so the App shell renders on the server.
 	loader: async ({ context, location }) => {
 		const [telemetry] = await Promise.all([
 			getTelemetrySettings(),
@@ -53,17 +54,24 @@ function Root() {
 	return (
 		<>
 			<Telemetry settings={Route.useLoaderData()} />
-			<AppShell>
+			<AppFrame>
 				<Outlet />
-			</AppShell>
+			</AppFrame>
 		</>
 	);
 }
 
+/**
+ * colorModeScript sets the remembered light or dark mode on <html> before
+ * the first paint (mode.no-flash); suppressHydrationWarning is for that
+ * attribute. AppFrame renders the one Toaster.
+ */
 function RootDocument({ children }: { children: ReactNode }) {
 	return (
-		<html lang="en">
+		<html lang="en" suppressHydrationWarning>
 			<head>
+				{/* biome-ignore lint/security/noDangerouslySetInnerHtml: the library's constant pre-paint script */}
+				<script dangerouslySetInnerHTML={{ __html: colorModeScript }} />
 				<HeadContent />
 			</head>
 			<body>

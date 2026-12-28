@@ -1,5 +1,5 @@
+import { cn } from "@viktorbarzin/ui";
 import type * as React from "react";
-import { cn } from "#/lib/utils";
 
 /** Line icons drawn on a 24-unit grid, from design mock A. No icon package. */
 const PATHS = {

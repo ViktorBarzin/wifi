@@ -1,8 +1,7 @@
+import { cn } from "@viktorbarzin/ui";
 import { useId } from "react";
-
 import type { RoleOrGuest } from "#/lib/access";
 import { ROLES_BY_ACCESS } from "#/lib/roles";
-import { cn } from "#/lib/utils";
 import { RoleBadge } from "./role-badge";
 
 /** Guest first, then each role up to admin, as in mock D's picker. */

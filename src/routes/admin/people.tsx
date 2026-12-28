@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import {
+	Button,
+	Card,
+	CardContent,
+	CardDescription,
+	CardTitle,
+	Input,
+} from "@viktorbarzin/ui";
+import { EmptyState } from "@viktorbarzin/ui/patterns";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useId, useState } from "react";
-
 import { app } from "#/app.config";
-import { EmptyState } from "#/components/empty-state";
+import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
-import { PageHeader } from "#/components/page-header";
 import { ErrorText, writeHeaders } from "#/components/registry";
-import { Button } from "#/components/ui/button";
-import { Card, CardLead, CardTitle } from "#/components/ui/card";
-import { Input } from "#/components/ui/input";
-import { Select } from "#/components/ui/select";
 import { deviceKeys } from "#/lib/query-keys";
 import type { PersonView } from "#/lib/registry";
 import { getAccessStatus, getAdminOverview } from "#/server/access.functions";
@@ -93,29 +97,32 @@ function PeoplePage() {
 	return (
 		<>
 			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
 				title="People"
-				lead="The household people who can own devices. Someone who claims a device, or gives one their role, becomes a new person under their username unless their account is linked to a person here already. So link an account before its owner uses the device page."
+				description="The household people who can own devices. Someone who claims a device, or gives one their role, becomes a new person under their username unless their account is linked to a person here already. So link an account before its owner uses the device page."
 			/>
 			<Card className="mb-6">
-				<CardTitle>Add a person</CardTitle>
-				<CardLead>
-					An account is listed once it has signed in to {app.displayName}. Home
-					Assistant persons are the person.* ids at each house.
-				</CardLead>
-				<div className="mt-4">
-					<PersonForm
-						key="new"
-						initial={EMPTY}
-						action="Add person"
-						labelFor="new person"
-						accounts={accountList}
-						people={peopleList}
-						onSubmit={(fields) =>
-							createPerson({ data: fields, headers: writeHeaders() })
-						}
-						resetOnSuccess
-					/>
-				</div>
+				<CardContent>
+					<CardTitle>Add a person</CardTitle>
+					<CardDescription>
+						An account is listed once it has signed in to {app.displayName}.
+						Home Assistant persons are the person.* ids at each house.
+					</CardDescription>
+					<div className="mt-4">
+						<PersonForm
+							key="new"
+							initial={EMPTY}
+							action="Add person"
+							labelFor="new person"
+							accounts={accountList}
+							people={peopleList}
+							onSubmit={(fields) =>
+								createPerson({ data: fields, headers: writeHeaders() })
+							}
+							resetOnSuccess
+						/>
+					</div>
+				</CardContent>
 			</Card>
 			{peopleList.length > 0 ? (
 				<ul className="grid gap-4 lg:grid-cols-2" data-testid="people">
@@ -127,49 +134,56 @@ function PeoplePage() {
 							className="min-w-0"
 						>
 							<Card className="h-full">
-								<div className="flex items-start gap-3">
-									<span
-										aria-hidden="true"
-										className="grid size-10 shrink-0 place-items-center rounded-full bg-mint font-bold text-leaf"
-									>
-										{p.name.slice(0, 1).toUpperCase()}
-									</span>
-									<div className="min-w-0 flex-1">
-										<h2 className="text-xl font-bold [overflow-wrap:anywhere]">
-											{p.name}
-										</h2>
-										<p className="text-sm text-muted-foreground">
-											owns {p.devices} device{p.devices === 1 ? "" : "s"},{" "}
-											{p.authSub === null
-												? "no account linked"
-												: `signs in as ${accountName(accountList, p.authSub)}`}
-										</p>
+								<CardContent>
+									<div className="flex items-start gap-3">
+										<span
+											aria-hidden="true"
+											className="grid size-10 shrink-0 place-items-center rounded-full bg-success-soft font-bold text-success"
+										>
+											{p.name.slice(0, 1).toUpperCase()}
+										</span>
+										<div className="min-w-0 flex-1">
+											<h2 className="text-xl font-bold [overflow-wrap:anywhere]">
+												{p.name}
+											</h2>
+											<p className="text-sm text-muted-foreground">
+												owns {p.devices} device{p.devices === 1 ? "" : "s"},{" "}
+												{p.authSub === null
+													? "no account linked"
+													: `signs in as ${accountName(accountList, p.authSub)}`}
+											</p>
+										</div>
+										<DeleteButton person={p} />
 									</div>
-									<DeleteButton person={p} />
-								</div>
-								<div className="mt-4">
-									<PersonForm
-										initial={fieldsOf(p)}
-										action="Save"
-										labelFor={p.name}
-										accounts={accountList}
-										people={peopleList}
-										onSubmit={(fields) =>
-											updatePerson({
-												data: { id: p.id, ...fields },
-												headers: writeHeaders(),
-											})
-										}
-									/>
-								</div>
+									<div className="mt-4">
+										<PersonForm
+											initial={fieldsOf(p)}
+											action="Save"
+											labelFor={p.name}
+											accounts={accountList}
+											people={peopleList}
+											onSubmit={(fields) =>
+												updatePerson({
+													data: { id: p.id, ...fields },
+													headers: writeHeaders(),
+												})
+											}
+										/>
+									</div>
+								</CardContent>
 							</Card>
 						</li>
 					))}
 				</ul>
 			) : (
-				<EmptyState title="No people yet">
-					Add the people in the household, or let them claim their devices.
-				</EmptyState>
+				<EmptyState
+					title="No people yet"
+					text={
+						<>
+							Add the people in the household, or let them claim their devices.
+						</>
+					}
+				/>
 			)}
 		</>
 	);
@@ -205,7 +219,7 @@ function AccountSelect({
 	);
 	const known = accounts.some((a) => a.sub === value);
 	return (
-		<Select
+		<NativeSelect
 			id={id}
 			aria-label={`Account of ${labelFor}`}
 			value={value}
@@ -222,7 +236,7 @@ function AccountSelect({
 					</option>
 				);
 			})}
-		</Select>
+		</NativeSelect>
 	);
 }
 

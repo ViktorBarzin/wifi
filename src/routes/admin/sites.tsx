@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-
+import { Card, CardContent } from "@viktorbarzin/ui";
+import { PageHeader } from "@viktorbarzin/ui/shell";
 import { app } from "#/app.config";
 import { HouseArt } from "#/components/house-art";
+import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
-import { PageHeader } from "#/components/page-header";
 import { ErrorText, writeHeaders } from "#/components/registry";
-import { Badge } from "#/components/ui/badge";
-import { Card } from "#/components/ui/card";
-import { Select } from "#/components/ui/select";
+import { StatusBadge } from "#/components/status-badge";
 import { siteLabel } from "#/lib/access";
 import { deviceKeys } from "#/lib/query-keys";
 import {
@@ -72,8 +71,9 @@ function SitesPage() {
 	return (
 		<>
 			<PageHeader
+				className="px-0 pb-5 md:px-0 md:pb-7"
 				title="Houses"
-				lead="Each house's router syncs with the registry. One that has not synced for 10 minutes is not syncing: its DHCP and roles keep running from what it applied last. Each house has its own mode."
+				description="Each house's router syncs with the registry. One that has not synced for 10 minutes is not syncing: its DHCP and roles keep running from what it applied last. Each house has its own mode."
 			/>
 			<ul className="grid gap-4 md:grid-cols-2" data-testid="sites">
 				{(sites.data ?? []).map((site) => (
@@ -109,100 +109,104 @@ function SiteCard({ site }: { site: SiteData }) {
 	return (
 		<li data-testid="site-row" data-site={site.id} className="min-w-0">
 			<Card className="h-full">
-				<div className="flex items-start gap-4">
-					<HouseArt variant="small" className="w-20 shrink-0 max-sm:hidden" />
-					<div className="min-w-0 flex-1">
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<h2 className="text-2xl font-bold">{label}</h2>
-							<Badge tone={site.stale ? "clay" : "green"}>
-								<span data-testid="site-status">
-									{site.stale ? "not syncing" : "syncing"}
-								</span>
-							</Badge>
-						</div>
-						<p
-							className="mt-1 text-sm text-muted-foreground"
-							data-testid="site-last-sync"
-						>
-							last sync{" "}
-							{site.lastSyncAt === null
-								? "never"
-								: formatWhen(site.lastSyncAt, timeZone)}
-							, version {site.version}
-						</p>
-						<p className="mt-1 font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">
-							{site.lanCidr}
-							{site.poolStart && site.poolEnd
-								? `, pool ${site.poolStart} to ${site.poolEnd}`
-								: ""}
-						</p>
-						{site.haSite ? (
-							<p className="text-sm text-muted-foreground">
-								Runs presence for Home Assistant
+				<CardContent>
+					<div className="flex items-start gap-4">
+						<HouseArt variant="small" className="w-20 shrink-0 max-sm:hidden" />
+						<div className="min-w-0 flex-1">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<h2 className="text-2xl font-bold">{label}</h2>
+								<StatusBadge tone={site.stale ? "danger" : "success"}>
+									<span data-testid="site-status">
+										{site.stale ? "not syncing" : "syncing"}
+									</span>
+								</StatusBadge>
+							</div>
+							<p
+								className="mt-1 text-sm text-muted-foreground"
+								data-testid="site-last-sync"
+							>
+								last sync{" "}
+								{site.lastSyncAt === null
+									? "never"
+									: formatWhen(site.lastSyncAt, timeZone)}
+								, version {site.version}
 							</p>
-						) : null}
+							<p className="mt-1 font-mono text-sm text-muted-foreground [overflow-wrap:anywhere]">
+								{site.lanCidr}
+								{site.poolStart && site.poolEnd
+									? `, pool ${site.poolStart} to ${site.poolEnd}`
+									: ""}
+							</p>
+							{site.haSite ? (
+								<p className="text-sm text-muted-foreground">
+									Runs presence for Home Assistant
+								</p>
+							) : null}
+						</div>
 					</div>
-				</div>
-				<div className="mt-5 grid gap-4">
-					<label
-						htmlFor={`mode-${site.id}`}
-						className="flex flex-col gap-1.5 text-[15px] font-bold"
-					>
-						Mode
-						<Select
-							id={`mode-${site.id}`}
-							aria-label={`Mode of ${site.id}`}
-							value={site.mode}
-							disabled={mode.isPending}
-							onChange={(event) => {
-								const value = SITE_MODES.find((m) => m === event.target.value);
-								if (value) mode.mutate(value);
-							}}
+					<div className="mt-5 grid gap-4">
+						<label
+							htmlFor={`mode-${site.id}`}
+							className="flex flex-col gap-1.5 text-[15px] font-bold"
 						>
-							{SITE_MODES.map((m) => (
-								<option key={m} value={m}>
-									{MODE_TEXT[m]}
-								</option>
-							))}
-						</Select>
-						<ErrorText error={mode.error} />
-					</label>
-					<label
-						htmlFor={`manage-${site.id}`}
-						className="flex flex-col gap-1.5 text-[15px] font-bold"
-					>
-						Management
-						<Select
-							id={`manage-${site.id}`}
-							aria-label={`Management of ${site.id}`}
-							value={site.manage}
-							disabled={manage.isPending}
-							onChange={(event) => {
-								const value = SITE_MANAGES.find(
-									(m) => m === event.target.value,
-								);
-								if (value) manage.mutate(value);
-							}}
+							Mode
+							<NativeSelect
+								id={`mode-${site.id}`}
+								aria-label={`Mode of ${site.id}`}
+								value={site.mode}
+								disabled={mode.isPending}
+								onChange={(event) => {
+									const value = SITE_MODES.find(
+										(m) => m === event.target.value,
+									);
+									if (value) mode.mutate(value);
+								}}
+							>
+								{SITE_MODES.map((m) => (
+									<option key={m} value={m}>
+										{MODE_TEXT[m]}
+									</option>
+								))}
+							</NativeSelect>
+							<ErrorText error={mode.error} />
+						</label>
+						<label
+							htmlFor={`manage-${site.id}`}
+							className="flex flex-col gap-1.5 text-[15px] font-bold"
 						>
-							{SITE_MANAGES.map((m) => (
-								<option
-									key={m}
-									value={m}
-									disabled={m === "manage" && !site.agentManages}
-								>
-									{MANAGE_TEXT[m]}
-								</option>
-							))}
-						</Select>
-						{site.agentManages ? null : (
-							<span className="text-sm font-normal text-muted-foreground">
-								Observe only: its router only observes, and applies no fixed
-								addresses or role rules.
-							</span>
-						)}
-						<ErrorText error={manage.error} />
-					</label>
-				</div>
+							Management
+							<NativeSelect
+								id={`manage-${site.id}`}
+								aria-label={`Management of ${site.id}`}
+								value={site.manage}
+								disabled={manage.isPending}
+								onChange={(event) => {
+									const value = SITE_MANAGES.find(
+										(m) => m === event.target.value,
+									);
+									if (value) manage.mutate(value);
+								}}
+							>
+								{SITE_MANAGES.map((m) => (
+									<option
+										key={m}
+										value={m}
+										disabled={m === "manage" && !site.agentManages}
+									>
+										{MANAGE_TEXT[m]}
+									</option>
+								))}
+							</NativeSelect>
+							{site.agentManages ? null : (
+								<span className="text-sm font-normal text-muted-foreground">
+									Observe only: its router only observes, and applies no fixed
+									addresses or role rules.
+								</span>
+							)}
+							<ErrorText error={manage.error} />
+						</label>
+					</div>
+				</CardContent>
 			</Card>
 		</li>
 	);

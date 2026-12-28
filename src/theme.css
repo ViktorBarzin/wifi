@@ -1,0 +1,118 @@
+/*
+ * The app's own colours, on top of the library's neutral theme
+ * (@viktorbarzin/ui/theme.css). Only colours with a meaning live here:
+ *
+ * - success and warning: a granted role, a match or a fresh house (success);
+ *   an open request, a temporary role or a stale read (warning). Each has a
+ *   text colour and a soft fill.
+ * - one colour pair per role: `--role-<r>` (text, dot) and `--role-<r>-soft`
+ *   (fill); `[data-role]` picks the pair into `--role` and `--role-soft`.
+ *
+ * The dark values go in both dark blocks: the first is a person's dark
+ * choice, the second a dark device with no choice.
+ */
+:root {
+	--success: oklch(0.45 0.09 160);
+	--success-soft: oklch(0.95 0.03 155);
+	--warning: oklch(0.48 0.1 70);
+	--warning-soft: oklch(0.96 0.05 90);
+
+	--role-admin: #7a3e9d;
+	--role-admin-soft: #f1e7f6;
+	--role-storage: #24704a;
+	--role-storage-soft: #e0f0e6;
+	--role-infra-ha: #8a5508;
+	--role-infra-ha-soft: #f7ead3;
+	--role-infra-k8s: #2e55a4;
+	--role-infra-k8s-soft: #e2e9f7;
+	--role-media: #a3325b;
+	--role-media-soft: #f7e2e9;
+	--role-iot: #5b6618;
+	--role-iot-soft: #ecefd5;
+	--role-guest: #56666a;
+	--role-guest-soft: #e8edeb;
+}
+
+:root[data-theme="dark"] {
+	--success: oklch(0.82 0.1 160);
+	--success-soft: oklch(0.3 0.05 160);
+	--warning: oklch(0.85 0.11 80);
+	--warning-soft: oklch(0.3 0.05 80);
+
+	--role-admin: #d3a5ee;
+	--role-admin-soft: #382645;
+	--role-storage: #84d3a8;
+	--role-storage-soft: #1d3a2b;
+	--role-infra-ha: #f0be6e;
+	--role-infra-ha-soft: #3d2d12;
+	--role-infra-k8s: #9db8f0;
+	--role-infra-k8s-soft: #1f2c49;
+	--role-media: #f0a0bd;
+	--role-media-soft: #452030;
+	--role-iot: #c8d47a;
+	--role-iot-soft: #2f3415;
+	--role-guest: #b4c1bd;
+	--role-guest-soft: #2b3331;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme]) {
+		--success: oklch(0.82 0.1 160);
+		--success-soft: oklch(0.3 0.05 160);
+		--warning: oklch(0.85 0.11 80);
+		--warning-soft: oklch(0.3 0.05 80);
+
+		--role-admin: #d3a5ee;
+		--role-admin-soft: #382645;
+		--role-storage: #84d3a8;
+		--role-storage-soft: #1d3a2b;
+		--role-infra-ha: #f0be6e;
+		--role-infra-ha-soft: #3d2d12;
+		--role-infra-k8s: #9db8f0;
+		--role-infra-k8s-soft: #1f2c49;
+		--role-media: #f0a0bd;
+		--role-media-soft: #452030;
+		--role-iot: #c8d47a;
+		--role-iot-soft: #2f3415;
+		--role-guest: #b4c1bd;
+		--role-guest-soft: #2b3331;
+	}
+}
+
+[data-role="admin"] {
+	--role: var(--role-admin);
+	--role-soft: var(--role-admin-soft);
+}
+[data-role="storage"] {
+	--role: var(--role-storage);
+	--role-soft: var(--role-storage-soft);
+}
+[data-role="infra-ha"] {
+	--role: var(--role-infra-ha);
+	--role-soft: var(--role-infra-ha-soft);
+}
+[data-role="infra-k8s"] {
+	--role: var(--role-infra-k8s);
+	--role-soft: var(--role-infra-k8s-soft);
+}
+[data-role="media"] {
+	--role: var(--role-media);
+	--role-soft: var(--role-media-soft);
+}
+[data-role="iot"] {
+	--role: var(--role-iot);
+	--role-soft: var(--role-iot-soft);
+}
+[data-role="guest"] {
+	--role: var(--role-guest);
+	--role-soft: var(--role-guest-soft);
+}
+
+@theme inline {
+	--color-success: var(--success);
+	--color-success-soft: var(--success-soft);
+	--color-warning: var(--warning);
+	--color-warning-soft: var(--warning-soft);
+	--color-role: var(--role);
+	--color-role-soft: var(--role-soft);
+}
