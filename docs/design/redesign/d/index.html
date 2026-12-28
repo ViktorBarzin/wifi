@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device registry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EDF1EE; --surface:#FFFFFF; --sunk:#F4F7F5;
+  --ink:#17272A; --ink-2:#465659; --ink-3:#5E6D70;
+  --line:#D2DBD6; --line-2:#E3E9E5;
+  --accent:#0C5E68; --accent-hover:#08474F; --accent-soft:#DCECEC;
+  --warn:#744600; --warn-soft:#FBF0DA;
+  --bad:#9A2E27; --bad-soft:#F8E4E1;
+  --ok:#22694A; --ok-soft:#E0EFE6;
+  --radius-l:16px; --radius-m:10px; --radius-s:7px;
+  --font:'Atkinson Hyperlegible Next','Atkinson Hyperlegible',ui-sans-serif,sans-serif;
+}
+.r-admin{--rc:#7A3E9D;--rs:#F1E7F6}
+.r-storage{--rc:#24704A;--rs:#E0F0E6}
+.r-infra-ha{--rc:#8A5508;--rs:#F7EAD3}
+.r-infra-k8s{--rc:#2E55A4;--rs:#E2E9F7}
+.r-media{--rc:#A3325B;--rs:#F7E2E9}
+.r-iot{--rc:#5B6618;--rs:#ECEFD5}
+.r-guest{--rc:#56666A;--rs:#E8EDEB}
+
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font-size:2rem;line-height:1.15;font-weight:700;letter-spacing:-.012em}
+h2{font-size:1.25rem;line-height:1.3;font-weight:700}
+h3{font-size:1.05rem;line-height:1.35;font-weight:600}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+[hidden]{display:none !important}
+.fine{font-size:.875rem;color:var(--ink-3)}
+.quiet{color:var(--ink-2)}
+.num{white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* shell */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;height:60px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.05rem;text-decoration:none;color:var(--ink)}
+.brand svg{width:28px;height:28px}
+.who{display:flex;align-items:center;gap:10px;font-size:.94rem}
+.avatar{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.9rem;flex:none}
+.who small{display:block;color:var(--ink-3);font-size:.8rem;line-height:1.2}
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100vh - 60px)}
+.rail{padding:24px 14px;border-right:1px solid var(--line);background:var(--sunk)}
+.rail .group{margin-bottom:22px}
+.rail .glabel{font-size:.82rem;color:var(--ink-3);padding:0 12px 6px;font-weight:600}
+.rail a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:var(--radius-s);text-decoration:none;color:var(--ink-2);font-weight:500}
+.rail a:hover{background:var(--line-2);color:var(--ink)}
+.rail a[aria-current="page"]{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:inset 3px 0 0 var(--accent),0 0 0 1px var(--line)}
+.count{min-width:22px;padding:0 7px;border-radius:999px;background:var(--accent);color:#fff;font-size:.78rem;font-weight:700;text-align:center;line-height:20px}
+.rail .mock{font-size:.8rem;color:var(--ink-3);padding:6px 12px 0}
+main{padding:32px 40px 64px;min-width:0}
+.screen{max-width:1080px}
+.screen-head{margin-bottom:24px;max-width:68ch}
+.screen-head p{margin-top:8px;color:var(--ink-2)}
+
+/* building blocks */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:22px 24px}
+.panel > h2{margin-bottom:14px}
+.panel + .panel{margin-top:20px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 8px;border-radius:999px;background:var(--rs);color:var(--rc);font-weight:700;font-size:.875rem;line-height:1.55;white-space:nowrap}
+.chip .ico{width:15px;height:15px;flex:none}
+.chip.big{font-size:1rem;padding:5px 14px 5px 11px}
+.chip.big .ico{width:18px;height:18px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:var(--radius-m);border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:var(--ink-3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--line-2)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.small{min-height:36px;padding:0 12px;font-size:.92rem}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.badge{display:inline-block;padding:1px 9px;border-radius:999px;font-size:.8rem;font-weight:700;background:var(--line-2);color:var(--ink-2)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.bad{background:var(--bad-soft);color:var(--bad)}
+.badge.new{background:var(--accent-soft);color:var(--accent)}
+.notice{display:flex;gap:10px;padding:12px 14px;border-radius:var(--radius-m);background:var(--sunk);border:1px solid var(--line-2);font-size:.94rem;color:var(--ink-2)}
+.notice.warn{background:var(--warn-soft);border-color:#EED9AE;color:#5C3800}
+.notice.ok{background:var(--ok-soft);border-color:#BFDCCB;color:#184F37}
+
+/* reach list */
+.reach{list-style:none;margin:0;padding:0}
+.reach li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line-2)}
+.reach li:first-child{border-top:0;padding-top:2px}
+.reach .mark{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;display:grid;place-items:center;background:var(--ok-soft);color:var(--ok)}
+.reach .mark svg{width:13px;height:13px}
+.reach .what{font-weight:600}
+.reach .detail{display:block;font-size:.85rem;color:var(--ink-3);font-weight:400}
+.reach li.added .mark{background:var(--rs);color:var(--rc)}
+.reach li.lost{color:var(--ink-3)}
+.reach li.lost .what{text-decoration:line-through}
+.reach li.lost .mark{background:var(--bad-soft);color:var(--bad)}
+
+/* this device */
+.tag{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 32px;align-items:end;padding:28px 32px 28px 64px;background:var(--surface);border:1px solid var(--line);border-radius:22px 22px 22px 22px;margin-bottom:24px}
+.tag-hole{position:absolute;left:24px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;background:var(--paper);border:1px solid var(--line);box-shadow:inset 0 1px 2px rgba(23,39,42,.12)}
+.device-name{font-size:2.75rem;line-height:1.05;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere;margin-top:2px}
+.tag-meta{margin-top:8px;color:var(--ink-2)}
+.tag-role{max-width:340px}
+.tag-role p{margin-top:10px;color:var(--ink-2);font-size:.95rem}
+.td{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px;align-items:start}
+.td-col{display:flex;flex-direction:column;gap:20px}
+.td-col .panel + .panel{margin-top:0}
+.adds{list-style:none;margin:0;padding:0}
+.adds li{border-top:1px solid var(--line-2)}
+.adds li:first-child{border-top:0}
+.adds a{display:grid;grid-template-columns:118px minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:11px 8px;margin:0 -8px;border-radius:var(--radius-s);text-decoration:none;color:var(--ink)}
+.adds a:hover{background:var(--sunk)}
+.adds .plain{color:var(--ink-2);font-size:.92rem}
+.adds .gain{grid-column:2;font-size:.95rem}
+.adds .gain.none{color:var(--ink-3)}
+.steps{list-style:none;margin:16px 0 0;padding:0}
+.steps li{position:relative;padding:0 0 18px 32px}
+.steps li:last-child{padding-bottom:0}
+.steps li::before{content:"";position:absolute;left:6px;top:6px;width:12px;height:12px;border-radius:50%;border:2px solid var(--line);background:var(--surface)}
+.steps li::after{content:"";position:absolute;left:12px;top:22px;bottom:2px;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.steps li.done::before{background:var(--accent);border-color:var(--accent)}
+.steps li.now::before{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+.steps li.done::after{background:var(--accent)}
+.steps .s-t{font-weight:600}
+.steps .s-d{font-size:.88rem;color:var(--ink-3)}
+.req-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:1.02rem}
+.own{background:var(--ok-soft);border-color:#C3DFCE}
+.own p{color:#1E4F38}
+
+/* request form */
+.rq{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;align-items:start}
+fieldset{border:0;margin:0 0 26px;padding:0;min-width:0}
+legend{font-weight:700;font-size:1.1rem;margin-bottom:10px;padding:0}
+.opt{display:block;position:relative;cursor:pointer}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt .box{display:block;padding:14px 16px 14px 48px;border:1px solid var(--line);border-radius:var(--radius-m);background:var(--surface);position:relative}
+.opt .box::before{content:"";position:absolute;left:16px;top:17px;width:18px;height:18px;border-radius:50%;border:2px solid var(--ink-3);background:var(--surface)}
+.opt input:checked + .box{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);background:#FBFDFD}
+.opt input:checked + .box::before{border-color:var(--accent);background:radial-gradient(circle,var(--accent) 0 4px,var(--surface) 5px)}
+.opt input:focus-visible + .box{outline:3px solid var(--accent);outline-offset:2px}
+.opt input:disabled + .box{opacity:.6;cursor:not-allowed}
+.opts{display:grid;gap:8px}
+.opts.two{grid-template-columns:1fr 1fr}
+.opt .t{font-weight:700}
+.opt .d{display:block;font-size:.9rem;color:var(--ink-2);margin-top:2px}
+.opt .row{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.opt .gain{display:block;margin-top:6px;font-size:.92rem}
+.opt .gain b{font-weight:700}
+.opt .gain.loss{color:var(--bad)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0}
+.seg span{display:inline-block;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);cursor:pointer;font-weight:500}
+.seg input:checked + span{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg input:focus-visible + span{outline:3px solid var(--accent);outline-offset:2px}
+.field{display:block}
+.field .lab{display:block;font-weight:700;font-size:1.1rem;margin-bottom:8px}
+.field .lab small{font-weight:400;color:var(--ink-3);font-size:.9rem;margin-left:6px}
+textarea,input[type=text],input[type=date],input[type=search],select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--surface);min-height:44px}
+textarea{min-height:88px;resize:vertical}
+.date-pick{margin-top:10px;max-width:220px}
+.summary{position:sticky;top:84px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:4px 0 16px}
+.cmp > div{padding:14px;border-radius:var(--radius-m);background:var(--sunk);min-width:0}
+.cmp .h{font-size:.85rem;color:var(--ink-3);margin-bottom:6px}
+.cmp ul{list-style:none;margin:10px 0 0;padding:0;font-size:.9rem}
+.cmp li{padding:3px 0}
+.cmp li.added{font-weight:700;color:var(--ok)}
+.cmp li.lost{color:var(--bad);text-decoration:line-through}
+.sum-text{margin-bottom:12px}
+
+/* my devices */
+.dev-list{list-style:none;margin:0;padding:0}
+.dev{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 24px;padding:20px 0;border-top:1px solid var(--line-2)}
+.dev:first-child{border-top:0;padding-top:4px}
+.dev-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dev-name h3{font-size:1.2rem}
+.facts{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:8px;color:var(--ink-2);font-size:.94rem}
+.facts span b{color:var(--ink);font-weight:600}
+.dev .act{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end}
+.dev .sub{grid-column:1 / -1}
+.rename{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rename input{max-width:260px}
+.hist{list-style:none;margin:0;padding:0}
+.hist li{padding:14px 0;border-top:1px solid var(--line-2)}
+.hist li:first-child{border-top:0;padding-top:0}
+.hist .line{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.quote{margin:10px 0 0;padding:8px 14px;border-left:3px solid var(--line);color:var(--ink-2);font-size:.95rem}
+.two-col{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+.two-col > div > .panel + .panel{margin-top:20px}
+
+/* access: the street */
+.picker{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+.picker label{position:relative}
+.picker input{position:absolute;opacity:0}
+.picker .chip{cursor:pointer;padding:6px 14px 6px 11px;font-size:.95rem;border:2px solid transparent;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.picker input:checked + .chip{background:var(--rs);border-color:var(--rc);box-shadow:none}
+.picker input:focus-visible + .chip{outline:3px solid var(--accent);outline-offset:2px}
+.role-caption{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;min-height:52px;padding:12px 16px;border-radius:var(--radius-m);background:var(--surface);border:1px solid var(--line);margin-bottom:22px}
+.role-caption .detail{color:var(--ink-3);font-size:.88rem}
+.street{position:relative;padding-bottom:0}
+.houses{display:grid;grid-template-columns:2.3fr 1.35fr 1fr 1fr;gap:18px;align-items:end;position:relative;z-index:1}
+.house{position:relative;display:flex;flex-direction:column}
+.roof{height:46px;margin:0 -8px;background:var(--rc-roof,#C9D4CE);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.house.managed{--rc-roof:#9FB3AA}
+.house.observed{--rc-roof:#D6DED9}
+.house-body{background:var(--surface);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px;padding:14px 14px 16px;flex:1}
+.house.observed .house-body{border:1.5px dashed #A8B6B0;border-top:0;background:rgba(255,255,255,.6)}
+.house-title{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;margin-bottom:10px}
+.house-title h3{font-size:1.05rem}
+.house-title .fine{font-size:.8rem}
+.rooms{display:grid;gap:8px}
+.house.main .rooms{grid-template-columns:1fr 1fr}
+.room{position:relative;padding:10px 11px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);transition:background .25s,border-color .25s,opacity .25s;min-width:0}
+.room-name{font-weight:700;font-size:.92rem;line-height:1.25}
+.room-range{font-size:.8rem;color:var(--ink-3);overflow-wrap:anywhere}
+.room-state{margin-top:6px;font-size:.8rem;font-weight:600;line-height:1.3;color:var(--ink-2)}
+.room.st-full{background:var(--rs);border-color:var(--rc);box-shadow:inset 0 0 0 1px var(--rc)}
+.room.st-full .room-state{color:var(--rc)}
+.room.st-part{background:repeating-linear-gradient(135deg,var(--rs) 0 7px,var(--surface) 7px 14px);border-color:var(--rc);border-style:dashed}
+.room.st-part .room-state{color:var(--rc)}
+.room.st-none{opacity:.55;background:var(--surface)}
+.room.st-iso,.room.st-unused{background:repeating-linear-gradient(45deg,#F0F3F1 0 4px,#E6EBE8 4px 8px);opacity:.8}
+.room.st-local{background:var(--surface)}
+.here{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:2px 9px 2px 7px;border-radius:999px;background:var(--ink);color:#fff;font-size:.78rem;font-weight:700}
+.here i{width:8px;height:8px;border-radius:50%;background:#7FE0C9;animation:pulse 2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(127,224,201,.7)}80%,100%{box-shadow:0 0 0 7px rgba(127,224,201,0)}}
+@media (prefers-reduced-motion:reduce){.here i{animation:none}.room{transition:none}}
+.house::after{content:"";position:absolute;left:50%;bottom:-26px;width:2px;height:26px;background:#9FB3AA}
+.road{position:relative;margin-top:26px;padding:14px 18px;border-radius:12px;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;justify-content:space-between;background:var(--ink);color:#E8F0EC}
+.road b{color:#fff}
+.road .range{color:#B5C6C0;font-size:.85rem}
+.road .rs{font-size:.88rem;color:#CFE0D9}
+.road.st-full{box-shadow:0 0 0 3px var(--rc)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:14px;font-size:.85rem;color:var(--ink-2)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.sw{width:18px;height:14px;border-radius:4px;border:1px solid var(--line);display:inline-block}
+.sw.full{background:var(--rs,#E0F0E6);border-color:var(--rc,#24704A)}
+.sw.part{background:repeating-linear-gradient(135deg,var(--rs,#E0F0E6) 0 4px,#fff 4px 8px);border:1px dashed var(--rc,#24704A)}
+.sw.none{background:#fff;opacity:.6}
+.sw.iso{background:repeating-linear-gradient(45deg,#F0F3F1 0 3px,#E0E6E3 3px 6px)}
+.roles-list{list-style:none;margin:0;padding:0}
+.roles-list li{display:grid;grid-template-columns:130px 180px minmax(0,1fr);gap:4px 18px;padding:14px 0;border-top:1px solid var(--line-2);align-items:baseline}
+.roles-list li:first-child{border-top:0;padding-top:0}
+.roles-list .plain{color:var(--ink-2)}
+.roles-list ul{list-style:none;margin:0;padding:0}
+.roles-list ul li{display:block;padding:0 0 4px;border:0}
+.roles-list .detail{color:var(--ink-3);font-size:.85rem;margin-left:4px}
+.roles-list .none{color:var(--ink-3)}
+.scroll-x{position:relative;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -24px;padding:0 24px}
+.matrix{border-collapse:collapse;width:100%;min-width:720px;font-size:.9rem}
+.matrix th,.matrix td{padding:9px 8px;border-bottom:1px solid var(--line-2);text-align:center}
+.matrix thead th{font-weight:700;font-size:.85rem;vertical-align:bottom}
+.matrix th[scope=row]{text-align:left;font-weight:600;white-space:nowrap}
+.matrix th[scope=row] small{display:block;font-weight:400;color:var(--ink-3);font-size:.8rem}
+.matrix .site-row th{background:var(--sunk);text-align:left;font-size:.85rem;color:var(--ink-2);padding:6px 8px}
+.matrix td.span{color:var(--ink-3);font-style:italic;text-align:left;padding-left:16px}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle}
+.dot.full{background:var(--rc)}
+.dot.part{background:linear-gradient(90deg,var(--rc) 50%,transparent 50%);box-shadow:inset 0 0 0 2px var(--rc)}
+.dot.local{box-shadow:inset 0 0 0 2px #9AA8A5}
+.dot.none{width:6px;height:6px;background:#C8D2CD}
+.mx-col{display:inline-flex;flex-direction:column;align-items:center;gap:3px;color:var(--rc)}
+.mx-col .ico{width:16px;height:16px}
+
+/* admin requests */
+.ar{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;align-items:start}
+.rcard{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);padding:20px 22px}
+.rcard + .rcard{margin-top:16px}
+.rcard header{display:flex;gap:12px;align-items:flex-start}
+.rcard header .who-t{flex:1;min-width:0}
+.rcard header h3{font-weight:600}
+.rcard header h3 b{font-weight:800}
+.rcard .when{font-size:.85rem;color:var(--ink-3);white-space:nowrap}
+.change{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:14px;padding:12px 14px;border-radius:var(--radius-m);background:var(--sunk)}
+.change .arrow{color:var(--ink-3)}
+.change .end{font-size:.92rem;color:var(--ink-2)}
+.change .gain{flex-basis:100%;font-size:.92rem}
+.rcard .notice{margin-top:12px}
+.sub-panel{margin-top:14px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-m);display:grid;gap:12px}
+.sub-panel .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sub-panel label > span{display:block;font-weight:600;font-size:.9rem;margin-bottom:4px}
+.decided{display:flex;gap:12px;align-items:flex-start}
+.decided .badge{flex:none;margin-top:2px}
+
+/* admin devices */
+.ad-tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;align-items:center}
+.ad-tools .search{flex:1 1 260px;position:relative}
+.ad-tools .search input{padding-left:38px}
+.ad-tools .search svg{position:absolute;left:12px;top:50%;margin-top:-8px;width:16px;height:16px;color:var(--ink-3)}
+.ad-tools select{width:auto;min-width:130px}
+.toggle{display:inline-flex;align-items:center;gap:8px;padding:0 14px;min-height:44px;border:1px solid var(--line);border-radius:var(--radius-s);background:var(--surface);cursor:pointer;font-weight:500}
+.toggle input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.ad{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px;align-items:start}
+.ad-list{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-l);overflow:hidden}
+.ad-group h3{font-size:.88rem;font-weight:700;color:var(--ink-2);background:var(--sunk);padding:8px 16px;border-top:1px solid var(--line-2);display:flex;justify-content:space-between}
+.ad-group:first-child h3{border-top:0}
+.ad-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:12px 16px;border:0;border-top:1px solid var(--line-2);background:var(--surface);cursor:pointer}
+.ad-row:hover{background:#F8FAF9}
+.ad-row[aria-selected="true"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.ad-row .n{font-weight:700;overflow-wrap:anywhere}
+.ad-row .m{grid-column:1;font-size:.85rem;color:var(--ink-3)}
+.ad-row .c{grid-row:1 / span 2;grid-column:2;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.ad-row .flags{display:flex;gap:4px}
+.ad-empty{padding:24px 16px;color:var(--ink-2)}
+.detail-panel{position:sticky;top:84px;max-height:calc(100vh - 104px);overflow-y:auto}
+.detail-panel .back{display:none}
+.dl{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px 16px;margin:18px 0 0}
+.dl dt{color:var(--ink-3);font-size:.92rem;padding-top:10px}
+.dl dd{margin:0;padding-top:8px;min-width:0}
+.dl dd.plain-v{padding-top:10px}
+.dl select{max-width:260px}
+.ports{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ports a{font-weight:600}
+.ports .detail{color:var(--ink-3);font-size:.85rem;margin-left:6px}
+.wb{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border-radius:var(--radius-s);background:var(--warn-soft);color:#5C3800;font-size:.93rem}
+.wb b{font-size:1.15rem}
+.section-sep{margin-top:22px;padding-top:18px;border-top:1px solid var(--line-2)}
+.section-sep h3{margin-bottom:10px}
+
+@media (max-width: 960px){
+  main{padding:24px 20px 56px}
+  .td,.rq,.ar,.two-col{grid-template-columns:minmax(0,1fr)}
+  .summary{position:static}
+  .houses{grid-template-columns:1fr 1fr}
+  .house.main{grid-column:1 / -1}
+  .house::after{display:none}
+  .road{margin-top:18px}
+  .ad{grid-template-columns:minmax(0,1fr)}
+  .detail-panel{max-height:none;position:fixed;inset:0;z-index:40;border-radius:0;overflow-y:auto;transform:translateX(100%);transition:transform .22s ease;border:0}
+  .ad.show .detail-panel{transform:none}
+  .detail-panel .back{display:inline-flex;margin-bottom:12px}
+  @media (prefers-reduced-motion:reduce){.detail-panel{transition:none}}
+}
+@media (max-width: 720px){
+  .top{padding:0 16px;height:56px}
+  .shell{display:block}
+  .rail{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line)}
+  .rail .group{display:contents}
+  .rail .glabel,.rail .mock{display:none}
+  .rail a{justify-content:center;text-align:center;padding:7px 4px;font-size:.84rem;line-height:1.2;min-height:40px;background:var(--surface);box-shadow:0 0 0 1px var(--line-2)}
+  .rail a .count{display:none}
+  .rail a[aria-current="page"]{box-shadow:inset 0 -3px 0 var(--accent),0 0 0 1px var(--line)}
+  main{padding:20px 14px 48px}
+  h1{font-size:1.65rem}
+  .panel{padding:18px 16px}
+  .tag{grid-template-columns:minmax(0,1fr);padding:22px 18px 22px 46px;gap:16px}
+  .tag-hole{left:16px;top:38px;margin-top:0;width:14px;height:14px}
+  .device-name{font-size:2.2rem}
+  .td{display:flex;flex-direction:column;align-items:stretch}
+  .td-col{display:contents}
+  #td-req-panel{order:1}#td-own{order:2}#td-reach-panel{order:3}#td-adds-panel{order:4}
+  .adds a{grid-template-columns:minmax(0,1fr)}
+  .adds .gain{grid-column:1}
+  .opts.two{grid-template-columns:1fr}
+  .cmp{grid-template-columns:1fr}
+  .dev{grid-template-columns:minmax(0,1fr)}
+  .dev .act{justify-content:flex-start}
+  .houses{grid-template-columns:minmax(0,1fr)}
+  .house.main .rooms{grid-template-columns:1fr 1fr}
+  .roof{height:30px;margin:0 -6px}
+  .roles-list li{grid-template-columns:minmax(0,1fr)}
+  .scroll-x{margin:0 -16px;padding:0 16px}
+  .rcard{padding:16px}
+  .sub-panel .row2{grid-template-columns:1fr}
+  .dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .dl dt{padding-top:12px}
+  .dl dd,.dl dd.plain-v{padding-top:2px}
+  .ad-tools > label:not(.search){flex:1 1 40%;min-width:0}
+  .ad-tools select{width:100%;min-width:0}
+  .toggle{justify-content:center}
+  .who .who-n small{display:none}
+  .detail-panel{padding:18px 16px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#this-device" aria-label="Device registry, home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="8.5" fill="none" stroke="#0C5E68" stroke-width="2.4"/><circle cx="11" cy="16" r="3" fill="#0C5E68"/><path d="M19.5 16H30M26.5 16v4M29.5 16v3" fill="none" stroke="#17272A" stroke-width="2.4" stroke-linecap="round"/></svg>
+    Device registry
+  </a>
+  <div class="who" id="who"></div>
+</header>
+<div class="shell">
+  <nav class="rail" aria-label="Screens">
+    <div class="group">
+      <div class="glabel">You</div>
+      <a href="#this-device">This device</a>
+      <a href="#request">Ask for a role</a>
+      <a href="#my-devices">My devices</a>
+    </div>
+    <div class="group">
+      <div class="glabel">Everyone</div>
+      <a href="#access">Roles and networks</a>
+    </div>
+    <div class="group">
+      <div class="glabel">Admin</div>
+      <a href="#admin-requests">Requests <span class="count" id="nav-count">3</span></a>
+      <a href="#admin-devices">All devices</a>
+      <p class="mock">Mock: admin screens are shown as Maria, the others as Nina.</p>
+    </div>
+  </nav>
+
+  <main id="main">
+  <!-- 1. This device -->
+  <section class="screen" id="s-this-device" data-as="nina" aria-labelledby="td-h">
+    <div class="tag">
+      <span class="tag-hole" aria-hidden="true"></span>
+      <div>
+        <p class="quiet">You're on</p>
+        <h1 class="device-name" id="td-h">nina-ipad</h1>
+        <p class="tag-meta">Your iPad, at Main house on Home Wi-Fi</p>
+      </div>
+      <div class="tag-role">
+        <span id="td-chip"></span>
+        <p id="td-role-line"></p>
+      </div>
+    </div>
+    <div class="td">
+      <div class="td-col">
+        <section class="panel" id="td-reach-panel">
+          <h2>What it reaches now</h2>
+          <ul class="reach" id="td-reach"></ul>
+          <p class="fine" style="margin-top:12px">The same holds at every house and on the tailnet.</p>
+        </section>
+        <section class="panel" id="td-adds-panel">
+          <h2>What another role would add</h2>
+          <ul class="adds" id="td-adds"></ul>
+          <div class="actions"><a class="btn primary" href="#request">Ask for another role</a><a class="btn ghost" href="#access">How roles and networks fit together</a></div>
+        </section>
+      </div>
+      <div class="td-col">
+        <section class="panel" id="td-req-panel"></section>
+        <section class="panel own" id="td-own"></section>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Request a role -->
+  <section class="screen" id="s-request" data-as="nina" aria-labelledby="rq-h" hidden>
+    <div class="screen-head">
+      <h1 id="rq-h">Ask for a role</h1>
+      <p>Pick a device and the role you need. An admin decides, and we email you when they do.</p>
+    </div>
+    <form class="rq" id="rq-form" novalidate>
+      <div>
+        <fieldset>
+          <legend>Device</legend>
+          <div class="opts two" id="rq-devices"></div>
+          <p class="fine" id="rq-replace" style="margin-top:8px"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Role</legend>
+          <div class="opts" id="rq-roles"></div>
+        </fieldset>
+        <fieldset>
+          <legend>How long</legend>
+          <div class="seg" id="rq-ends"></div>
+          <input type="date" class="date-pick" id="rq-date" value="2027-01-15" min="2026-12-29" aria-label="End date" hidden>
+        </fieldset>
+        <label class="field">
+          <span class="lab">Reason <small>optional, helps the admin decide</small></span>
+          <textarea id="rq-reason" placeholder="What do you need it for?"></textarea>
+        </label>
+      </div>
+      <aside class="panel summary" id="rq-summary" aria-live="polite"></aside>
+    </form>
+  </section>
+
+  <!-- 3. My devices -->
+  <section class="screen" id="s-my-devices" data-as="nina" aria-labelledby="md-h" hidden>
+    <div class="screen-head">
+      <h1 id="md-h">My devices</h1>
+      <p>Devices you own, at any house. Each keeps its role wherever it goes.</p>
+    </div>
+    <div class="two-col">
+      <div>
+        <section class="panel">
+          <ul class="dev-list" id="md-list"></ul>
+        </section>
+        <section class="panel">
+          <h2>Past requests</h2>
+          <ul class="hist">
+            <li>
+              <div class="line"><span class="badge bad">Refused</span><span><b>admin</b> for <b>nina-laptop</b></span><span class="fine">5 days ago, by Maria</span></div>
+              <p class="quote">Ask me when you need it</p>
+              <div class="actions" style="margin-top:10px"><a class="btn small" href="#request" data-pick='{"device":"nina-laptop","role":"admin"}'>Ask again</a></div>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div>
+        <section class="panel">
+          <h2>Missing a device?</h2>
+          <p class="quiet">A device shows up here once you open the registry on it while it's on a home Wi-Fi and sign in. It becomes yours from then on.</p>
+          <div class="notice" style="margin-top:14px"><span>Got a new phone? Sign in on it and choose <b>Replaces an old device</b> to carry the name and role across.</span></div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Roles and networks -->
+  <section class="screen" id="s-access" data-as="nina" aria-labelledby="ac-h" hidden>
+    <div class="screen-head">
+      <h1 id="ac-h">Roles and networks</h1>
+      <p>A role is a key. Every device, with or without one, reaches the basics: the sign-in page, the log collector and the web gateway. The role decides what else it reaches, at every house and on the tailnet.</p>
+    </div>
+    <section class="panel">
+      <h2>Pick a role to see what it reaches</h2>
+      <div class="picker" id="ac-picker" role="radiogroup" aria-label="Role"></div>
+      <div class="role-caption" id="ac-caption" aria-live="polite"></div>
+      <div class="street">
+        <div class="houses" id="ac-houses"></div>
+        <div class="road" id="ac-road"></div>
+      </div>
+      <div class="legend" id="ac-legend"></div>
+      <p class="fine" style="margin-top:10px">The servers are at Main house. Other houses reach them through the site link, so a role works the same from any house. Village house and Grandparents are observed only for now: the registry records roles there but does not enforce them yet.</p>
+    </section>
+    <section class="panel">
+      <h2>Every role</h2>
+      <ul class="roles-list" id="ac-roles"></ul>
+    </section>
+    <section class="panel">
+      <h2>Who reaches each network</h2>
+      <div class="legend" style="margin:0 0 12px">
+        <span><i class="dot full r-storage"></i>Reaches, any port</span>
+        <span><i class="dot part r-storage"></i>Named hosts only</span>
+        <span><i class="dot local"></i>Devices on it</span>
+        <span><i class="dot none"></i>No</span>
+      </div>
+      <div class="scroll-x" tabindex="0" aria-label="Network table, scrolls sideways">
+        <table class="matrix" id="ac-matrix"></table>
+      </div>
+    </section>
+  </section>
+
+  <!-- 5. Admin requests -->
+  <section class="screen" id="s-admin-requests" data-as="maria" aria-labelledby="ar-h" hidden>
+    <div class="screen-head">
+      <h1 id="ar-h">Role requests</h1>
+      <p id="ar-sub">3 waiting. You get an email for each new one; the person gets one when you decide.</p>
+    </div>
+    <div class="ar">
+      <div id="ar-list"></div>
+      <div>
+        <section class="panel">
+          <h2>Recent decisions</h2>
+          <ul class="hist" id="ar-done"></ul>
+        </section>
+        <section class="panel">
+          <h2>How deciding works</h2>
+          <ul class="reach">
+            <li><span class="mark"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>A device has one open request at a time. A new one replaces it.</span></li>
+            <li><span class="mark"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>When an end date passes, the device goes back to the role it had before.</span></li>
+            <li><span class="mark"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Approving a newcomer's first request also lets them into the registry.</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Admin devices -->
+  <section class="screen" id="s-admin-devices" data-as="maria" aria-labelledby="ad-h" hidden>
+    <div class="screen-head">
+      <h1 id="ad-h">All devices</h1>
+      <p>13 devices across four houses. Pick one to see its role, owner, open ports and what its role would refuse.</p>
+    </div>
+    <div class="ad-tools">
+      <label class="search"><span class="sr">Search devices</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="search" id="ad-q" placeholder="Search by name, owner or address">
+      </label>
+      <label><span class="sr">House</span><select id="ad-site"><option value="">All houses</option><option>Main house</option><option>City flat</option><option>Village house</option><option>Grandparents</option></select></label>
+      <label><span class="sr">Role</span><select id="ad-role"><option value="">All roles</option></select></label>
+      <label><span class="sr">Owner</span><select id="ad-owner"><option value="">Any owner</option><option>Maria</option><option>Alex</option><option>Nina</option><option>Teo</option><option value="-">No owner</option></select></label>
+      <label class="toggle"><input type="checkbox" id="ad-unnamed"> Unnamed only</label>
+    </div>
+    <div class="ad" id="ad">
+      <div class="ad-list" id="ad-list" role="listbox" aria-label="Devices"></div>
+      <section class="panel detail-panel" id="ad-detail" aria-live="polite"></section>
+    </div>
+  </section>
+  </main>
+</div>
+
+<script>
+const KEY='<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="5" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.1 8h6.6M12.4 8v2.7M14.6 8v2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+const RING='<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2.1"/></svg>';
+const CHECK='<svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PLUS='<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const MINUS='<svg viewBox="0 0 16 16"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const chip=(r,cls='')=>`<span class="chip r-${r} ${cls}">${r==='guest'?RING:KEY}${r}</span>`;
+const $=s=>document.querySelector(s);
+
+const ORDER=['guest','storage','media','iot','infra-ha','infra-k8s','admin'];
+const BASICS='The basics: sign-in page, log collector, web gateway';
+const ROLES={
+  admin:{plain:'Everything',reach:[{n:'every network and port',d:'at every house and on the tailnet'}]},
+  storage:{plain:'Family files',reach:[{n:'file-server: file shares',d:'NAS at Main house, TCP 445'}]},
+  'infra-ha':{plain:'Home-automation hub',reach:[{n:'file-server: NFS',d:'TCP 2049'},{n:'server-host',d:'10.0.20.200, TCP 19532, 8554, 8080, 5432'},{n:'cluster API',d:'10.0.20.100, TCP 6443'},{n:'web gateway',d:'beyond the basics'}]},
+  'infra-k8s':{plain:'Server machines',reach:[{n:'the Server network, every machine and port',d:'10.0.20.0/24'}]},
+  media:{plain:'TVs and speakers',reach:[]},
+  iot:{plain:'Smart plugs and sensors',reach:[]},
+  guest:{plain:'Visitors, no role',reach:[]},
+};
+function diff(from,to){
+  if(to==='admin') return {add:ROLES.admin.reach,lose:[]};
+  if(from==='admin') return {add:[],lose:ROLES.admin.reach};
+  const a=ROLES[from].reach.map(x=>x.n), b=ROLES[to].reach.map(x=>x.n);
+  return {add:ROLES[to].reach.filter(x=>!a.includes(x.n)),lose:ROLES[from].reach.filter(x=>!b.includes(x.n))};
+}
+function gainText(from,to){
+  const d=diff(from,to);
+  let s=d.add.length?'Adds '+d.add.map(x=>`<b>${x.n}</b>`).join(', '):'Adds nothing beyond the basics today';
+  if(d.lose.length) s+=`. Loses ${d.lose.map(x=>x.n).join(', ')}`;
+  return s;
+}
+
+const DATES={none:null,'1d':'29 Dec','1w':'4 Jan','1m':'28 Jan'};
+const ENDS=[['none','No end'],['1d','1 day'],['1w','1 week'],['1m','1 month'],['date','Pick a date']];
+function fmtDate(v){const d=new Date(v+'T12:00');return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'short'});}
+
+/* ---------- state ---------- */
+const nina={
+  'nina-ipad':{role:'guest',site:'Main house',seen:'now',here:true,request:{role:'storage',end:'1 week',asked:'yesterday'}},
+  'nina-laptop':{role:'storage',site:'City flat',seen:'yesterday'},
+};
+const rq={device:'nina-ipad',role:'storage',end:'none',sent:false};
+
+/* ---------- this device ---------- */
+function renderThisDevice(){
+  const d=nina['nina-ipad'];
+  $('#td-chip').innerHTML=chip(d.role,'big');
+  $('#td-role-line').textContent=d.role==='guest'?'No role yet, so it is a guest. Guests reach the basics only.':`${d.role}: ${ROLES[d.role].plain}. No end date.`;
+  const items=[`<li><span class="mark">${CHECK}</span><span><span class="what">The basics</span><span class="detail">Sign-in page, log collector, web gateway. Every device on a home Wi-Fi gets these.</span></span></li>`]
+    .concat(ROLES[d.role].reach.map(x=>`<li class="added r-${d.role}"><span class="mark">${CHECK}</span><span><span class="what">${x.n}</span><span class="detail">${x.d}</span></span></li>`));
+  $('#td-reach').innerHTML=items.join('');
+  $('#td-adds').innerHTML=ORDER.filter(r=>r!==d.role&&r!=='guest').map(r=>{
+    const g=diff(d.role,r);
+    const txt=g.add.length?'Adds '+g.add.map(x=>x.n).join(', '):'Adds nothing beyond the basics today';
+    return `<li><a href="#request" data-pick='{"device":"nina-ipad","role":"${r}"}'><span>${chip(r)}</span><span class="plain">${ROLES[r].plain}</span><span class="gain ${g.add.length?'':'none'}">${txt}</span></a></li>`;
+  }).join('');
+  const req=d.request;
+  $('#td-req-panel').innerHTML=req?`
+    <h2>Your request</h2>
+    <p class="req-line">${chip(req.role)} <span>for ${req.end}</span></p>
+    <ol class="steps">
+      <li class="done"><div class="s-t">Asked ${req.asked}</div><div class="s-d">We emailed the admins.</div></li>
+      <li class="now"><div class="s-t">Waiting for an admin</div><div class="s-d">An admin approves, changes or refuses it.</div></li>
+      <li><div class="s-t">Decision</div><div class="s-d">We email you either way.</div></li>
+    </ol>
+    <div class="actions"><a class="btn small" href="#request" data-pick='{"device":"nina-ipad","role":"${req.role}"}'>Change request</a><button class="btn small ghost" type="button" id="td-withdraw">Withdraw</button></div>`
+    :`<h2>Your request</h2><p class="quiet">${d.closed||'No open request for this device.'}</p><div class="actions"><a class="btn small" href="#request">Ask for a role</a></div>`;
+  const w=$('#td-withdraw'); if(w) w.onclick=()=>{d.request=null;d.closed='You withdrew your request for storage.';renderAll();};
+  $('#td-own').innerHTML=d.role==='storage'?`
+    <h2>storage is on</h2><p>nina-ipad now reaches file-server: file shares, with no end date.</p>
+    <div class="actions"><button class="btn small" type="button" id="td-undo">Undo</button></div>`
+    :`
+    <h2>Skip the wait</h2>
+    <p>storage is your own role. You can give it to the device you're on yourself, no request needed.</p>
+    <div class="actions"><button class="btn primary" type="button" id="td-give">Give nina-ipad storage</button></div>`;
+  const give=$('#td-give'); if(give) give.onclick=()=>{d.role='storage';d.request=null;d.closed='Your request for storage closed: you gave nina-ipad storage yourself.';renderAll();};
+  const undo=$('#td-undo'); if(undo) undo.onclick=()=>{d.role='guest';d.closed=null;renderAll();};
+}
+
+/* ---------- request ---------- */
+function renderRequest(){
+  const dev=nina[rq.device];
+  $('#rq-devices').innerHTML=Object.entries(nina).map(([id,d])=>`
+    <label class="opt"><input type="radio" name="rq-dev" value="${id}" ${rq.device===id?'checked':''}>
+      <span class="box"><span class="row"><span class="t">${id}</span>${d.here?'<span class="badge new">This device</span>':''}</span>
+      <span class="d">${chip(d.role)} at ${d.site}</span></span></label>`).join('');
+  $('#rq-replace').innerHTML=dev.request?`This replaces your open request: ${dev.request.role} for ${dev.request.end}.`:'';
+  $('#rq-roles').innerHTML=ORDER.filter(r=>r!=='guest').map(r=>{
+    const cur=r===dev.role; const g=diff(dev.role,r);
+    return `<label class="opt r-${r}"><input type="radio" name="rq-role" value="${r}" ${rq.role===r?'checked':''} ${cur?'disabled':''}>
+      <span class="box"><span class="row">${chip(r)}<span class="quiet">${ROLES[r].plain}</span>${cur?'<span class="badge">Current role</span>':''}</span>
+      ${cur?'<span class="gain quiet">This device already has it.</span>':`<span class="gain">${r} ${gainText(dev.role,r).replace(/^Adds/,'adds')}</span>`}
+      ${(!cur&&g.lose.length)?`<span class="gain loss">It would lose ${g.lose.map(x=>x.n).join(', ')}</span>`:''}</span></label>`;
+  }).join('');
+  $('#rq-ends').innerHTML=ENDS.map(([v,l])=>`<label><input type="radio" name="rq-end" value="${v}" ${rq.end===v?'checked':''}><span>${l}</span></label>`).join('');
+  $('#rq-date').hidden=rq.end!=='date';
+  renderSummary();
+}
+function renderSummary(){
+  const dev=nina[rq.device]; const s=$('#rq-summary');
+  if(rq.sent){
+    s.innerHTML=`<h2>Request sent</h2><div class="notice ok" style="margin-top:12px"><span>You asked for <b>${rq.role}</b> on <b>${rq.device}</b>. We emailed the admins, and we'll email you when they decide.</span></div>
+      <div class="actions"><a class="btn" href="#this-device">Back to this device</a><button type="button" class="btn ghost" id="rq-again">Ask for something else</button></div>`;
+    $('#rq-again').onclick=()=>{rq.sent=false;renderRequest();};
+    return;
+  }
+  const valid=rq.role&&rq.role!==dev.role; const g=valid?diff(dev.role,rq.role):{add:[],lose:[]};
+  const now=ROLES[dev.role].reach.map(x=>`<li class="${g.lose.find(l=>l.n===x.n)?'lost':''}">${x.n}</li>`).join('');
+  const next=valid?ROLES[rq.role].reach.map(x=>`<li class="${g.add.find(a=>a.n===x.n)?'added':''}">${g.add.find(a=>a.n===x.n)?'+ ':''}${x.n}</li>`).join(''):'';
+  let endTxt;
+  if(rq.end==='none') endTxt=`Keeps ${rq.role} until an admin changes it.`;
+  else { const dt=rq.end==='date'?fmtDate($('#rq-date').value):DATES[rq.end]; endTxt=`Goes back to ${dev.role} on ${dt}.`; }
+  s.innerHTML=`<h2>What changes on ${rq.device}</h2>
+    <div class="cmp">
+      <div><div class="h">Now</div>${chip(dev.role)}<ul><li>The basics</li>${now}</ul></div>
+      <div><div class="h">With ${valid?rq.role:'a new role'}</div>${valid?chip(rq.role):'<span class="fine">Pick a role</span>'}<ul>${valid?'<li>The basics</li>'+next+(g.add.length?'':'<li class="fine">Nothing more today</li>'):''}</ul></div>
+    </div>
+    ${valid?`<p class="sum-text">${endTxt}</p>`:''}
+    ${(valid&&rq.role==='storage'&&dev.here&&dev.role!=='storage')?`<div class="notice" style="margin-bottom:14px"><span>storage is your own role. On this device you can <a href="#this-device">give it yourself</a> without asking.</span></div>`:''}
+    <button class="btn primary" type="submit" style="width:100%" ${valid?'':'disabled'}>Send request</button>
+    <p class="fine" style="margin-top:10px">We email the admins. You'll get an email when they decide.</p>`;
+}
+$('#rq-form').addEventListener('change',e=>{
+  const t=e.target;
+  if(t.name==='rq-dev'){rq.device=t.value; if(nina[rq.device].role===rq.role) rq.role=null; renderRequest();}
+  else if(t.name==='rq-role'){rq.role=t.value;renderSummary();}
+  else if(t.name==='rq-end'){rq.end=t.value;$('#rq-date').hidden=rq.end!=='date';renderSummary();}
+  else if(t.id==='rq-date'){renderSummary();}
+});
+$('#rq-form').addEventListener('submit',e=>{e.preventDefault();if(!rq.role)return;
+  const d=nina[rq.device]; d.request={role:rq.role,end:ENDS.find(x=>x[0]===rq.end)[1].toLowerCase().replace('pick a date','until '+fmtDate($('#rq-date').value)),asked:'just now'};
+  if(rq.end==='none') d.request.end='no end date';
+  rq.sent=true; renderAll();});
+
+/* ---------- my devices ---------- */
+function renderMyDevices(){
+  $('#md-list').innerHTML=Object.entries(nina).map(([id,d])=>`
+    <li class="dev" data-id="${id}">
+      <div>
+        <div class="dev-name"><h3 class="dn">${id}</h3>${d.here?'<span class="badge new">This device</span>':''}</div>
+        <div class="facts"><span>${chip(d.role)}</span><span>Last seen at <b>${d.site}</b>, ${d.seen}</span><span>No end date</span></div>
+      </div>
+      <div class="act"><button type="button" class="btn small" data-rename="${id}">Rename</button><a class="btn small" href="#request" data-pick='{"device":"${id}"}'>Ask for a role</a></div>
+      <div class="sub">${d.request?`<div class="notice"><span>Open request: <b>${d.request.role}</b> for ${d.request.end}, waiting for an admin, asked ${d.request.asked}.</span></div>`:''}
+        <form class="rename" data-form="${id}" hidden><label class="sr" for="rn-${id}">New name</label><input type="text" id="rn-${id}" value="${id}"><button class="btn small primary">Save name</button><button type="button" class="btn small ghost" data-cancel="${id}">Cancel</button></form></div>
+    </li>`).join('');
+}
+$('#md-list').addEventListener('click',e=>{
+  const r=e.target.closest('[data-rename]'); if(r){const f=$(`[data-form="${r.dataset.rename}"]`);f.hidden=false;f.querySelector('input').focus();}
+  const c=e.target.closest('[data-cancel]'); if(c){$(`[data-form="${c.dataset.cancel}"]`).hidden=true;}
+});
+$('#md-list').addEventListener('submit',e=>{e.preventDefault();const f=e.target;const v=f.querySelector('input').value.trim();if(v){f.closest('.dev').querySelector('.dn').textContent=v;}f.hidden=true;});
+
+/* ---------- access ---------- */
+const SITES=[
+  {name:'Main house',managed:true,cls:'main',nets:[
+    {n:'Home Wi-Fi',r:'192.168.1.0/24',k:'home'},
+    {n:'Guest Wi-Fi',r:'192.168.11.0/24',k:'iso'},
+    {n:'VLAN 20 Servers',r:'10.0.20.0/24',reach:{'infra-k8s':'full','infra-ha':'file-server, server-host, cluster API',storage:'file-server'}},
+    {n:'VLAN 10 Management',r:'10.0.10.0/24',reach:{}},
+    {n:'VLAN 30 Cameras',r:'10.0.30.0/24',reach:{}},
+    {n:'IoT',r:'192.168.12.0/24',k:'unused',note:'not in use yet'},
+  ]},
+  {name:'City flat',managed:true,nets:[
+    {n:'Home Wi-Fi',r:'192.168.8.0/24',k:'home'},
+    {n:'Guest Wi-Fi',r:'192.168.9.0/24',k:'iso'},
+    {n:'IoT',r:'192.168.10.0/24',k:'unused',note:'not in use'},
+  ]},
+  {name:'Village house',managed:false,nets:[{n:'Home Wi-Fi',r:'192.168.0.0/24',k:'home'}]},
+  {name:'Grandparents',managed:false,nets:[{n:'Home Wi-Fi',r:'192.168.3.0/24',k:'home'}]},
+];
+function netState(net,role){
+  if(net.k==='iso') return ['iso','Isolated'];
+  if(net.k==='unused') return ['unused','Not in use yet'];
+  if(role==='admin') return ['full','Reaches, any port'];
+  if(net.k==='home') return ['local','Devices on it reach each other'];
+  const v=net.reach[role];
+  if(v==='full') return ['full','Reaches, any port'];
+  if(v) return ['part','Named hosts only: '+v];
+  return ['none','Not reached'];
+}
+let acRole='guest';
+function renderAccess(){
+  $('#ac-picker').innerHTML=ORDER.map(r=>`<label><input type="radio" name="ac-role" value="${r}" ${acRole===r?'checked':''}>${chip(r)}</label>`).join('');
+  const R=ROLES[acRole];
+  $('#ac-caption').className='role-caption r-'+acRole;
+  $('#ac-caption').innerHTML=`${chip(acRole)}<span><b>${R.plain}.</b> ${acRole==='guest'?'Reaches the basics only. nina-ipad is a guest today.':R.reach.length?'Beyond the basics: '+R.reach.map(x=>`${x.n} <span class="detail">${x.d}</span>`).join('; '):'Nothing beyond the basics today.'}</span>`;
+  $('#ac-houses').innerHTML=SITES.map(s=>`
+    <div class="house ${s.managed?'managed':'observed'} ${s.cls||''} r-${acRole}">
+      <div class="roof" aria-hidden="true"></div>
+      <div class="house-body">
+        <div class="house-title"><h3>${s.name}</h3><span class="fine">${s.managed?'Managed':'Observed only'}</span></div>
+        <div class="rooms">${s.nets.map(n=>{const [st,l]=netState(n,acRole);
+          const here=(s.name==='Main house'&&n.n==='Home Wi-Fi')?'<span class="here"><i></i>nina-ipad is here</span>':'';
+          return `<div class="room st-${st}"><div class="room-name">${n.n}${n.note?` <span class="fine">(${n.note})</span>`:''}</div><div class="room-range">${n.r}</div><div class="room-state">${l}</div>${here}</div>`;}).join('')}</div>
+      </div>
+    </div>`).join('');
+  const road=$('#ac-road'); road.className='road r-'+acRole+(acRole==='admin'?' st-full':'');
+  road.innerHTML=`<span><b>Tailnet</b> <span class="range">100.64.0.0/10, everywhere</span></span><span class="rs">${acRole==='admin'?'admin reaches every linked device':`Linked devices keep their role here: ${acRole} reaches the same as at home`}</span>`;
+  $('#ac-legend').className='legend r-'+acRole;
+  $('#ac-legend').innerHTML=`<span><i class="sw full"></i>${acRole} reaches it</span><span><i class="sw part"></i>Named hosts only</span><span><i class="sw none"></i>Not reached</span><span><i class="sw iso"></i>Isolated or not in use</span>`;
+}
+$('#ac-picker').addEventListener('change',e=>{acRole=e.target.value;renderAccess();});
+function renderAccessStatic(){
+  $('#ac-roles').innerHTML=ORDER.slice().reverse().map(r=>`<li><span>${chip(r)}</span><span class="plain">${ROLES[r].plain}</span>
+    ${ROLES[r].reach.length?`<ul>${ROLES[r].reach.map(x=>`<li>${x.n}<span class="detail">${x.d}</span></li>`).join('')}</ul>`:`<span class="none">${r==='guest'?'The basics only':'Nothing beyond the basics today'}</span>`}</li>`).join('');
+  const cols=ORDER.slice().reverse();
+  let h=`<thead><tr><th scope="col" style="text-align:left">Network</th>${cols.map(r=>`<th scope="col"><span class="mx-col r-${r}">${r==='guest'?RING:KEY}${r}</span></th>`).join('')}</tr></thead><tbody>`;
+  for(const s of SITES){
+    h+=`<tr class="site-row"><th colspan="${cols.length+1}" scope="rowgroup">${s.name}${s.managed?'':', observed only'}</th></tr>`;
+    for(const n of s.nets){
+      h+=`<tr><th scope="row">${n.n}<small>${n.r}</small></th>`;
+      if(n.k==='iso'||n.k==='unused'){h+=`<td class="span" colspan="${cols.length}">${n.k==='iso'?'Isolated: no role reaches it':'Not in use yet: no role reaches it'}</td>`;}
+      else h+=cols.map(r=>{const [st,l]=netState(n,r);return `<td class="r-${r}"><i class="dot ${st}" title="${l}"></i><span class="sr">${l}</span></td>`;}).join('');
+      h+='</tr>';
+    }
+  }
+  h+=`<tr class="site-row"><th colspan="${cols.length+1}" scope="rowgroup">Everywhere</th></tr><tr><th scope="row">Tailnet<small>100.64.0.0/10</small></th>${cols.map(r=>`<td class="r-${r}"><i class="dot ${r==='admin'?'full':'local'}"></i><span class="sr">${r==='admin'?'Reaches':'Same reach as at home'}</span></td>`).join('')}</tr></tbody>`;
+  $('#ac-matrix').innerHTML=h;
+}
+
+/* ---------- admin requests ---------- */
+const REQS=[
+  {id:'alex',who:'Alex',dev:'alex-thinkpad',from:'storage',fromNote:'storage until 3 Jan, then guest',role:'admin',end:'1 day',endKey:'1d',reason:'Fixing the printer at the flat',when:'20 minutes ago',
+    notes:[['warn','admin reaches every network and port, at every house and on the tailnet.'],['','After 1 day alex-thinkpad goes back to storage, which itself ends on 3 Jan.']]},
+  {id:'teo',who:'Teo',dev:'teo-phone',from:'guest',role:'storage',end:'no end date',endKey:'none',reason:'To back up my photos to the family drive',when:'2 hours ago',newcomer:true,
+    notes:[['','Teo is new and not in the registry yet. Approving also lets Teo in.']]},
+  {id:'nina',who:'Nina',dev:'nina-ipad',from:'guest',role:'storage',end:'1 week',endKey:'1w',reason:'Need the school scans on the drive',when:'yesterday',
+    notes:[['','Back to guest on 4 Jan if you approve today. Its guest role refused 14 connections to 192.168.1.13 tcp/445 (file shares).']]},
+];
+const DONE=[{html:`<div class="line"><span class="badge bad">Refused</span><span><b>admin</b> for nina-laptop, asked by Nina</span><span class="fine">5 days ago</span></div><p class="quote">Ask me when you need it</p>`}];
+function renderAdminRequests(){
+  const open=REQS.filter(r=>!r.done);
+  $('#ar-sub').textContent=open.length?`${open.length} waiting. You get an email for each new one; the person gets one when you decide.`:'Nothing waiting. New requests appear here and in your email.';
+  $('#nav-count').textContent=open.length; $('#nav-count').hidden=!open.length;
+  $('#ar-list').innerHTML=REQS.map(r=>r.done?`<article class="rcard"><div class="decided">${r.done}</div></article>`:`
+    <article class="rcard" data-req="${r.id}">
+      <header><span class="avatar">${r.who[0]}</span><div class="who-t"><h3><b>${r.who}</b> asked for <b>${r.role}</b> on ${r.dev}</h3>${r.newcomer?'<span class="badge new">Newcomer</span>':''}</div><span class="when">${r.when}</span></header>
+      <p class="quote">${r.reason}</p>
+      <div class="change">${chip(r.from)}${r.fromNote?`<span class="fine">until 3 Jan</span>`:''}<span class="arrow" aria-label="to">&#8594;</span>${chip(r.role)}<span class="end">${r.end==='no end date'?'no end date':'for '+r.end}</span><span class="gain">${gainText(r.from,r.role)}</span></div>
+      ${r.notes.map(([c,t])=>`<div class="notice ${c}"><span>${t}</span></div>`).join('')}
+      <div class="actions">
+        <button class="btn primary" type="button" data-act="approve">Approve as asked</button>
+        <button class="btn" type="button" data-act="change" aria-expanded="false">Change, then approve</button>
+        <button class="btn ghost" type="button" data-act="refuse" aria-expanded="false">Refuse</button>
+      </div>
+      <div class="sub-panel" data-panel="change" hidden>
+        <div class="row2">
+          <label><span>Role</span><select data-f="role">${ORDER.filter(x=>x!=='guest').map(x=>`<option ${x===r.role?'selected':''}>${x}</option>`).join('')}</select></label>
+          <label><span>How long</span><select data-f="end">${ENDS.filter(e=>e[0]!=='date').map(([v,l])=>`<option value="${v}" ${v===r.endKey?'selected':''}>${l}</option>`).join('')}</select></label>
+        </div>
+        <div><button class="btn primary small" type="button" data-act="approve-changed">Approve with changes</button></div>
+      </div>
+      <div class="sub-panel" data-panel="refuse" hidden>
+        <label><span>Note to ${r.who} <small class="fine">optional</small></span><textarea data-f="note" placeholder="Why, or what to do instead"></textarea></label>
+        <div><button class="btn danger small" type="button" data-act="refuse-send">Refuse request</button></div>
+      </div>
+    </article>`).join('');
+  $('#ar-done').innerHTML=DONE.map(d=>`<li>${d.html}</li>`).join('');
+}
+$('#ar-list').addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]'); if(!b) return; const card=b.closest('[data-req]'); const r=REQS.find(x=>x.id===card.dataset.req);
+  const act=b.dataset.act;
+  if(act==='change'||act==='refuse'){const p=card.querySelector(`[data-panel="${act}"]`);p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden));card.querySelectorAll('[data-panel]').forEach(x=>{if(x!==p)x.hidden=true;});return;}
+  let role=r.role,end=r.end,line;
+  const letIn=r.newcomer?` ${r.who} can now use the registry.`:'';
+  if(act==='approve-changed'){role=card.querySelector('[data-f=role]').value;const ek=card.querySelector('[data-f=end]').value;end=ek==='none'?'no end date':ENDS.find(x=>x[0]===ek)[1];}
+  if(act==='refuse-send'){const note=card.querySelector('[data-f=note]').value.trim();
+    r.done=`<span class="badge bad">Refused</span><div><b>${r.role}</b> for ${r.dev}. We emailed ${r.who}.${note?`<p class="quote">${note}</p>`:''}</div>`;
+    DONE.unshift({html:`<div class="line"><span class="badge bad">Refused</span><span><b>${r.role}</b> for ${r.dev}, asked by ${r.who}</span><span class="fine">just now</span></div>${note?`<p class="quote">${note}</p>`:''}`});
+  } else {
+    r.done=`<span class="badge ok">Approved</span><div>${r.dev} has <b>${role}</b> ${end==='no end date'?'with no end date':'for '+end}${role!==r.role||end!==r.end?', changed from the request':''}.${letIn} We emailed ${r.who}.</div>`;
+    DONE.unshift({html:`<div class="line"><span class="badge ok">Approved</span><span><b>${role}</b> for ${r.dev}, ${end}, asked by ${r.who}</span><span class="fine">just now</span></div>`});
+  }
+  renderAdminRequests();
+});
+
+/* ---------- admin devices ---------- */
+const DEV=[
+  {id:'maria-iphone',owner:'Maria',role:'admin',site:'Main house',seen:'2 min ago'},
+  {id:'maria-macbook',owner:'Maria',role:'admin',site:'City flat',seen:'3 hours ago'},
+  {id:'alex-pixel',owner:'Alex',role:'storage',site:'Main house',seen:'10 min ago'},
+  {id:'alex-thinkpad',owner:'Alex',role:'storage',until:'3 Jan',fallback:'guest',site:'Main house',seen:'20 min ago',req:'admin for 1 day'},
+  {id:'nina-ipad',owner:'Nina',role:'guest',site:'Main house',seen:'now',req:'storage for 1 week',block:[{to:'192.168.1.13',p:'tcp/445',n:14,what:'file shares'}]},
+  {id:'nina-laptop',owner:'Nina',role:'storage',site:'City flat',seen:'yesterday'},
+  {id:'teo-phone',owner:'Teo',role:'guest',site:'Main house',seen:'2 hours ago',req:'storage, no end date',newcomer:true},
+  {id:'living-room-tv',role:'media',site:'Main house',seen:'5 min ago'},
+  {id:'file-server',role:'infra-k8s',site:'Main house',seen:'now',ports:[[443,'DSM','https'],[445,null],[5000,'File Station','http']]},
+  {id:'ha-hub',role:'infra-ha',site:'Main house',seen:'now',ports:[[8123,'Home Assistant','http']],block:[{to:'10.0.20.201',p:'udp/53',n:812,what:'DNS'}]},
+  {id:'kitchen-plug',role:'iot',site:'Main house',seen:'1 min ago'},
+  {id:'printer',role:'guest',site:'City flat',seen:'4 hours ago',ports:[[80,'Printer status','http']]},
+  {id:'3a:f1:...',unnamed:true,role:'guest',site:'Village house',seen:'2 days ago',first:'2 days ago'},
+];
+let adSel='alex-thinkpad';
+const roleSel=$('#ad-role'); ORDER.forEach(r=>roleSel.insertAdjacentHTML('beforeend',`<option>${r}</option>`));
+function adFiltered(){
+  const q=$('#ad-q').value.trim().toLowerCase(), site=$('#ad-site').value, role=$('#ad-role').value, owner=$('#ad-owner').value, un=$('#ad-unnamed').checked;
+  return DEV.filter(d=>(!q||(d.id+' '+(d.owner||'')+' '+(d.ports||[]).map(p=>p[1]).join(' ')).toLowerCase().includes(q))&&(!site||d.site===site)&&(!role||d.role===role)&&(!owner||(owner==='-'?!d.owner:d.owner===owner))&&(!un||d.unnamed));
+}
+function renderAdminDevices(){
+  const list=adFiltered();
+  const sites=['Main house','City flat','Village house','Grandparents'];
+  let h='';
+  for(const s of sites){const g=list.filter(d=>d.site===s); if(!g.length) continue;
+    h+=`<div class="ad-group"><h3><span>${s}</span><span>${g.length}</span></h3>${g.map(d=>`
+      <button type="button" class="ad-row" role="option" data-id="${d.id}" aria-selected="${d.id===adSel}">
+        <span class="n">${d.unnamed?'Unnamed device':d.id}</span>
+        <span class="m">${d.unnamed?d.id+', first seen '+d.first:(d.owner||'No owner')+', seen '+d.seen}</span>
+        <span class="c">${chip(d.role)}<span class="flags">${d.until?`<span class="badge warn">until ${d.until}</span>`:''}${d.req?'<span class="badge new">Request</span>':''}${d.block?`<span class="badge warn" title="Traffic its role would refuse">would block ${d.block.reduce((a,b)=>a+b.n,0)}</span>`:''}</span></span>
+      </button>`).join('')}</div>`;}
+  $('#ad-list').innerHTML=h||'<p class="ad-empty">No device matches. Clear a filter to see more.</p>';
+  renderDetail();
+}
+function renderDetail(){
+  const d=DEV.find(x=>x.id===adSel); const p=$('#ad-detail');
+  if(!d){p.innerHTML='<p class="quiet">Pick a device.</p>';return;}
+  p.innerHTML=`<button type="button" class="btn small ghost back" id="ad-back">Back to all devices</button>
+    <div class="dev-name"><h2>${d.unnamed?'Unnamed device':d.id}</h2>${d.newcomer?'<span class="badge new">Owner is a newcomer</span>':''}</div>
+    <p class="fine">${d.unnamed?'MAC '+d.id+', first seen '+d.first+' at '+d.site:'Last seen at '+d.site+', '+d.seen}</p>
+    <dl class="dl">
+      ${d.unnamed?`<dt>Name</dt><dd><input type="text" placeholder="Name this device" aria-label="Device name"></dd>`:''}
+      <dt>Role</dt><dd><select id="ad-role-set" aria-label="Role">${ORDER.map(r=>`<option ${r===d.role?'selected':''}>${r}</option>`).join('')}</select>
+        <p class="fine" style="margin-top:6px" id="ad-role-msg">${d.until?`Temporary: ${d.role} until ${d.until}, then back to ${d.fallback}. Changing the role here cancels that.`:ROLES[d.role].plain+'.'}</p></dd>
+      <dt>Owner</dt><dd><select aria-label="Owner"><option ${!d.owner?'selected':''}>No owner</option>${['Maria','Alex','Nina','Teo'].map(o=>`<option ${o===d.owner?'selected':''}>${o}</option>`).join('')}</select></dd>
+      <dt>House</dt><dd class="plain-v">${d.site}${['Village house','Grandparents'].includes(d.site)?' <span class="fine">(observed only)</span>':''}</dd>
+      ${d.req?`<dt>Open request</dt><dd class="plain-v">${d.req}. <a href="#admin-requests">Decide it</a></dd>`:''}
+    </dl>
+    ${d.ports?`<div class="section-sep"><h3>Open ports</h3><ul class="ports">${d.ports.map(([port,t,proto])=>t?`<li><a href="${proto}://${d.id}:${port}/" target="_blank" rel="noopener">${t}</a><span class="detail">port ${port}</span></li>`:`<li><span>File shares</span><span class="detail">port ${port}, no web page</span></li>`).join('')}</ul></div>`:''}
+    ${d.block?`<div class="section-sep"><h3>Its role would refuse</h3>${d.block.map(b=>`<div class="wb"><b>${b.n}</b><span>connections to ${b.to} ${b.p} (${b.what})</span></div>`).join('')}<p class="fine" style="margin-top:8px">Counted, not blocked yet: the house does not enforce this rule yet. Give the device a role that reaches it, or let it be refused.</p></div>`:''}
+    <div class="section-sep"><h3>Reaches now</h3><ul class="reach"><li><span class="mark">${CHECK}</span><span class="what">The basics</span></li>${ROLES[d.role].reach.map(x=>`<li><span class="mark">${CHECK}</span><span><span class="what">${x.n}</span><span class="detail">${x.d}</span></span></li>`).join('')}</ul></div>`;
+  $('#ad-back').onclick=()=>$('#ad').classList.remove('show');
+  $('#ad-role-set').onchange=e=>{d.role=e.target.value;if(d.until){d.until=null;}$('#ad-role-msg').textContent=`Saved. ${d.id} has ${d.role} with no end date${d.fallback?'; the fallback to '+d.fallback+' is cancelled':''}.`;d.fallback=null;
+    const row=document.querySelector(`.ad-row[data-id="${CSS.escape(d.id)}"] .c`); if(row) row.firstElementChild.outerHTML=chip(d.role);};
+}
+$('#ad-list').addEventListener('click',e=>{const b=e.target.closest('.ad-row');if(!b)return;adSel=b.dataset.id;document.querySelectorAll('.ad-row').forEach(x=>x.setAttribute('aria-selected',String(x===b)));renderDetail();$('#ad').classList.add('show');});
+['#ad-q','#ad-site','#ad-role','#ad-owner','#ad-unnamed'].forEach(s=>$(s).addEventListener('input',renderAdminDevices));
+
+/* ---------- routing ---------- */
+const SCREENS=['this-device','request','my-devices','access','admin-requests','admin-devices'];
+const WHO={nina:['N','Nina','member'],maria:['M','Maria','admin']};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-pick]');if(!a)return;const p=JSON.parse(a.dataset.pick);rq.sent=false;if(p.device)rq.device=p.device;if(p.role)rq.role=p.role;else if(nina[rq.device].role===rq.role)rq.role=null;});
+function route(){
+  let h=location.hash.slice(1); if(!SCREENS.includes(h)){h='this-device';history.replaceState(null,'','#this-device');}
+  document.querySelectorAll('.screen').forEach(s=>s.hidden=s.id!=='s-'+h);
+  document.querySelectorAll('.rail a').forEach(a=>a.getAttribute('href')==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const w=WHO[$('#s-'+h).dataset.as];
+  $('#who').innerHTML=`<span class="who-n" style="text-align:right">${w[1]}<small>${w[2]}</small></span><span class="avatar">${w[0]}</span>`;
+  if(h==='request') renderRequest();
+  $('#ad').classList.remove('show');
+  window.scrollTo(0,0);
+}
+function renderAll(){renderThisDevice();renderRequest();renderMyDevices();renderAccess();renderAdminRequests();}
+renderAll();renderAccessStatic();renderAdminDevices();
+addEventListener('hashchange',route);route();
+</script>
+</body>
+</html>

@@ -20,7 +20,7 @@ Every registry write a router must apply bumps the affected sites' `version` and
 
 ### People set only their own device
 
-On `/`, at any site, a signed-in person may give the device they are on their own role or make it a guest, and claim it when it is unowned. A Device owner may rename the devices they own and merge two of them; a merge never raises a role. Every other change to roles, names, owners and reservations is an admin action on `/admin`.
+On `/`, at any site, a signed-in person may give the device they are on their own role or make it a guest, and claim it when it is unowned. A Device owner may rename the devices they own and merge two of them; a merge never raises a role. Anyone signed in may ask for any role for a device they use or own; asking changes nothing until an admin approves. Every other change to roles, names, owners and reservations is an admin action.
 
 ### Infra path only
 
@@ -28,4 +28,4 @@ The app runs on the homelab cluster through infra `stacks/wifi`, never on Cloud,
 
 Working rules for agents live in AGENTS.md; this file holds only what a plan for this repo must respect.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-26
+**Version**: 1.2.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-28

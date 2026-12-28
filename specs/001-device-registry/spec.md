@@ -151,6 +151,43 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 
 ---
 
+### User Story 9 - Ask for a role, and get an answer (Priority: P2)
+
+Nina's iPad is a guest and she needs the family files for a week. On the iPad she opens the registry, picks storage, sees that it adds the file server's shares, sets one week and writes why. The admins get an email. Viktor opens the link, approves it, and Nina gets an email; a week later the iPad is a guest again. Teo, who is new, signs in on his phone and asks the same way; approving his request also lets him into the registry.
+
+**Why this priority**: The registry becomes self-service. Today a person cannot ask for any role, and an admin hears about an access request only by opening the admin page.
+
+**Independent Test**: As a member, ask for a role with an end date on the device you are on. Check the admin email, approve with a shorter end date, check the requester's email, and wait past the end date: the device has its earlier role again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in member on a device they use or own, **When** they ask for a role with a reason and an end date, **Then** the request is open, the admins get an email, and the member sees it as waiting.
+2. **Given** an open request, **When** an admin approves it as asked, with another role or another end date, **Then** the device has the approved role at every site, and the requester gets an email saying so.
+3. **Given** an open request, **When** an admin refuses it with a note, **Then** the device keeps its role, the requester gets an email with the note, and may ask again.
+4. **Given** a device with an open request, **When** someone asks again for that device, **Then** the new request replaces the open one.
+5. **Given** a role approved until a date, **When** the date passes, **Then** the device goes back to the role it had before the approval.
+6. **Given** a role approved until a date, **When** an admin or the owner changes the role by hand before then, **Then** no fallback happens.
+7. **Given** a person who is signed in but not let into the registry, **When** they ask for a role for the device they are using and an admin approves, **Then** they are let into the registry, recorded as a household person, and the device gets the role.
+
+---
+
+### User Story 10 - See what a role reaches, and what each house's networks are (Priority: P2)
+
+Before asking, Nina wants to know what storage would give her and where things live. The registry shows each role and the things it reaches by name, such as "file-server: file shares", with the address and port as detail. It shows each house's networks, from the home Wi-Fi to the server VLAN, which roles reach each one, and which network her device is on.
+
+**Why this priority**: People ask for the wrong role, or none, when they cannot see what a role means. The roles also say honestly where they add nothing yet.
+
+**Independent Test**: Signed in as a member, open the roles and networks page. Every role lists what it reaches, matching what the routers enforce. Add a subnet to a site's section in the address inventory; it appears on the page within an hour.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in member, **When** they open the roles and networks page, **Then** each role shows what it reaches by name, with address and port as detail, and roles that add nothing beyond the basics say so.
+2. **Given** the address inventory lists a site's networks, **When** the page loads, **Then** it shows each site's networks with their ranges, and for each network whether a role reaches all of it, named hosts in it only, or nothing.
+3. **Given** a member asking for a role, **When** they pick one, **Then** the form shows what it adds to and removes from the device's current role.
+4. **Given** the address inventory is unreachable, **When** the page loads, **Then** it shows the networks read last, with the time they were read.
+
+---
+
 ### Edge Cases
 
 - **Extender MACs.** Sofia's TP-Link extenders swap a client's MAC for one of their own. A phone that roams between the main router and an extender shows two MACs; the second is merged like any other new MAC, and the registry marks it as extender-made.
@@ -171,6 +208,11 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - **A house that cannot be reached.** When the tunnel or a site is down, every device there looks closed. Before checking a site's devices, the registry tries the site's router once; when it does not answer, that site's devices are not checked and keep their last result. A device that answers nothing at a site whose router answers is recorded with nothing open.
 - **A web page with a self-signed certificate.** The check accepts any certificate, so the title still shows. The link opens the page as it is.
 - **Deletion.** Deleting a named device removes its Site reservations and its name at every site, and makes it a guest everywhere.
+- **A request on a device that is merged or deleted.** A merge keeps the surviving device's open request, or the merged-away device's when the survivor has none; the other is cancelled. Deleting a device cancels its open request.
+- **The role changes while a request is open.** The fallback after an end date is the role the device had when the request was approved, not when it was made.
+- **An end date that passes while the registry is down.** The fallback happens as soon as the registry is back.
+- **A requester with no email address.** Nothing is sent to them; they see the decision in the registry.
+- **A person on a device someone else owns.** They cannot ask for a role for it; they can ask only for a device they use that has no owner, or one they own.
 
 ## Requirements _(mandatory)_
 
@@ -256,9 +298,30 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - **edit.admin-all**: An admin MUST be able to change every field of every Known device and every site's mode.
 - **edit.owner-names-merges**: A non-admin Device owner MUST be able to rename the devices they own and confirm merges between them.
 - **edit.own-role-self-service**: A signed-in person MUST be able to give the device they are using, at any site, their own role (admin for admins, storage for members) or make it a guest. Doing so makes them its Device owner if it had none.
-- **edit.other-roles-admin-only**: Every other Device role change MUST be an admin action.
+- **edit.other-roles-admin-only**: Every other Device role change MUST be an admin action: a direct change or the approval of a Role request.
 - **edit.claim-unowned**: A signed-in person MUST be able to become the Device owner of the unowned device they are using, when it has no role or their own role.
 - **owner.people-list**: A Device owner MUST be a person from the registry's list of household people. Each one has a name and, optionally, a sign-in account and a person in each Home Assistant.
+
+**Role requests**
+
+- **request.one-role-one-device**: A signed-in person MUST be able to ask for one Device role on one Known device: the device they are using when it has no owner or they own it, or any device they own. A request carries an optional reason and an optional end date: none, 1 day, 1 week, 1 month or a chosen date.
+- **request.any-role**: Any role in `role.fixed-list` MAY be asked for, admin included.
+- **request.one-open-per-device**: A Known device MUST have at most one open Role request. A new request for it replaces the open one. A person MAY ask again after a refusal.
+- **request.admin-decides**: An admin MUST be able to approve an open request as asked, approve it with another role or end date, or refuse it with an optional note.
+- **request.approve-applies**: Approving a request MUST set the device's role to the approved one under the same rules as any role change, and make the requester the Device owner when the device has none.
+- **request.newcomer-admitted**: A signed-in person who is not yet let into the registry MUST be able to make a request for the device they are using. Approving their request MUST also let them in and record them as a household person.
+- **request.email-admins**: Each new request MUST be emailed to every admin, with the person, the device, its current and asked-for role, the reason, the end date and a link to decide it.
+- **request.email-requester**: Deciding a request MUST email the requester the outcome, the approved role and end date or the refusal note, when the registry knows their email address.
+- **request.status-visible**: A person MUST see each of their requests with its status and the decision note.
+- **role.end-date**: A role approved with an end date MUST fall back, within one sync cycle of that date, to the role the device had when the request was approved.
+- **role.hand-change-cancels-end**: Any other change to the device's role before its end date MUST cancel the fallback.
+
+**Explaining access**
+
+- **access.role-reaches-by-name**: Wherever the registry shows a role, it MUST be able to show what that role reaches by name, with address and port as detail, built from the same grants the routers and the tailnet enforce.
+- **access.role-compare**: When a person picks a role to ask for, the registry MUST show what it adds to and removes from the device's current role.
+- **access.site-networks**: A signed-in member MUST be able to see, for each site, its home, guest and IoT networks, Sofia's management, server and camera networks, and the tailnet, each with its range, and whether each role reaches all of it, named hosts in it only, or nothing. It MUST mark the network the person's current device is on.
+- **access.networks-from-inventory**: The registry MUST read the site networks from the address inventory at least hourly, with a read-only key and from inside the cluster, and MUST show the last networks read, with their time, when the inventory is unreachable.
 
 **Open ports**
 
@@ -284,6 +347,9 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - **Merge suggestion**: an unnamed device, its likely match and the evidence.
 - **Port check**: the result of the last check of one MAC at its address: when it ran, and each open port with its web scheme and page title, if any.
 - **Sync conflict**: a router edit the registry overwrote or refused, with both versions.
+- **Role request**: one person's ask for one role on one Known device. It holds the reason, the asked-for end date, its status (open, approved, refused, replaced or cancelled), the admin who decided, the approved role and end date, and the decision note.
+- **Temporary role**: a device's role with an end date and the role it falls back to.
+- **Site network**: one network of one site as the address inventory lists it: its name, range and VLAN, and when the registry read it.
 
 ## Success Criteria _(mandatory)_
 
@@ -297,6 +363,9 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - **outcome.presence-survives-mac-change**: When a household phone changes its MAC, its owner's presence is correct again in both Home Assistants within 5 minutes of the merge being confirmed, with no Home Assistant edit.
 - **outcome.web-page-one-click**: Within 6 hours of a device being seen, each web page it serves on a listed port opens from the admin device list in one click.
 - **outcome.dhcp-survives-outage**: With the registry or the site-to-site tunnel down for an hour, no device at any site loses its address or its role.
+- **outcome.request-without-help**: A household member who has never used the registry can ask for a role for their device, from sign-in to sent request, without asking anyone how.
+- **outcome.admin-hears-in-1min**: Every admin has the email for a new request within 1 minute of it being made.
+- **outcome.role-ends-on-time**: A temporary role is gone at every site in enforce mode and on the tailnet within 10 minutes of its end date.
 
 ## Assumptions
 
@@ -311,3 +380,6 @@ Viktor looks at the admin device list and sees, next to each device, which commo
 - Delivery is phased. Phase 1 manages London and observes Sofia. Phase 2 manages Sofia, first in log mode; Valchedrym and Mladost 3 join in phase 2.
 - The Vermont complex network and the mx2 cloud host are not sites for this feature.
 - The household people list starts with the people who already own devices in London and Sofia, and an admin edits it.
+- Every page follows one design: the look of `docs/design/redesign/a` (warm palette, serif headings, drawn houses, top navigation) with the screens and explanations of `docs/design/redesign/d` (the house map, the role-by-network grid, the now-and-after panels, the admin list grouped by house with inline editing). Viktor chose this on 2026-12-28 from four mocks; `docs/design/redesign/BRIEF.md` holds the brief.
+- The address inventory is phpIPAM. Its site networks sit in one section per site; pod and service ranges, transit links, WireGuard, IPv6 and non-site sections are not site networks.
+- Email goes through the homelab's own mail server, at no cost.

@@ -11,7 +11,8 @@ The wifi app becomes the Device registry and is renamed `devices.viktorbarzin.me
 - **Data**: Known devices own many MACs. Sightings, Site reservations, merges and conflicts live in Postgres (`data-model.md`).
 - **Routers**: one busybox agent, `site-agent`, replaces `london-roles` and runs on all four site routers. It long-polls or polls the registry, applies reservations by editing the section that holds each MAC (behind `dnsmasq --test`) and per-MAC role rules on the path to the homelab, and reports leases, every router-side reservation and unsampled log-mode counts back (`contracts/router-api.md`). At Sofia and London it also works out presence and publishes it to a Mosquitto on the router.
 - **Consumers**: phpipam-import publishes names to DNS, a ClickHouse dictionary labels London netsec rows, and the registry pushes a Headscale policy in which roles add to each user's grants (`contracts/consumers.md`).
-- **Research**: `research.md` R1 to R12. Two blind challengers attacked the first draft on 2026-12-26; their verified findings changed R1 to R11, and Viktor settled four of them (tailnet roles add on top, presence on the routers, Traefik reachable by everyone, roles are not a hard boundary).
+- **Self-service (phase 3)**: people ask for a role for a device (Role requests with optional end dates), admins decide by email link, a 60 s loop ends temporary roles, and every page explains what a role reaches and each site's networks, read from phpIPAM. The whole UI moves to one design, mock A's look with mock D's screens (R13 to R17).
+- **Research**: `research.md` R1 to R17. Two blind challengers attacked the first draft on 2026-12-26; their verified findings changed R1 to R11, and Viktor settled four of them (tailnet roles add on top, presence on the routers, Traefik reachable by everyone, roles are not a hard boundary).
 
 ## Technical Context
 
@@ -19,7 +20,7 @@ The wifi app becomes the Device registry and is renamed `devices.viktorbarzin.me
 
 **Primary Dependencies**:
 
-- App: TanStack Start, Drizzle, `@viktorbarzin/*`, plus an MQTT client (`mqtt` on npm; check its current API with context7 at build).
+- App: TanStack Start, Drizzle, `@viktorbarzin/*`, plus an MQTT client (`mqtt` on npm; check its current API with context7 at build) and `nodemailer` for email (R15).
 - Routers: curl, uci, iptables/ipset or nft, conntrack, dnsmasq; `mosquitto-nossl` and `iwinfo` at Sofia and London.
 
 **Storage**: Postgres `wifi` database on the shared CNPG, additive migrations
@@ -60,14 +61,14 @@ _GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 | The router's firewall is the truth              | Kept and widened. Each site router's agent rules are the truth for that site. `ROLE_ACCESS`, `EVERYONE_REACHES` and the `all`/`role` lines come from one table in `src/lib/roles.ts`, so the agent hard-codes no address. **Amend** the principle's wording from "the London router" to "each site router and the tailnet policy". |
 | The router API is a versioned text contract     | Kept. `format=3` is new; `format=2` is unchanged until London moves.                                                                                                                                                                                                                                                               |
 | A role write and its notice are one transaction | Kept. Every write bumps the affected sites' `version` and NOTIFYs in one transaction.                                                                                                                                                                                                                                              |
-| People set only their own device                | Kept. Self-service now works at every site (`edit.own-role-self-service`). Renaming and merging their own devices is added for owners (`edit.owner-names-merges`), and a merge can never raise a role (`merge.no-role-gain`). **Amend** the principle to include it.                                                               |
+| People set only their own device                | Kept. Self-service now works at every site (`edit.own-role-self-service`). Renaming and merging their own devices is added for owners (`edit.owner-names-merges`), and a merge can never raise a role (`merge.no-role-gain`). Phase 3 lets people ask for any role, which an admin decides (`request.*`); asking changes nothing until then. **Amend** the principle to include both.  |
 | Infra path only                                 | Kept. The registry stays on infra `stacks/wifi`.                                                                                                                                                                                                                                                                                   |
 
 Gate: pass, with two wording amendments, bumping the constitution to 1.1.0 in the first build commit. Post-design re-check: pass.
 
 ## Delivery order
 
-**Phase 1** (Viktor's go, 2026-12-26) is steps 1, 2, 5 and 7, with Sofia observed only: its agent reports sightings and runs presence, and writes no reservations or firewall rules. **Phase 2** is steps 3, 4, 6, 8 and 9.
+**Phase 1** (Viktor's go, 2026-12-26) is steps 1, 2, 5 and 7, with Sofia observed only: its agent reports sightings and runs presence, and writes no reservations or firewall rules. **Phase 2** is steps 3, 4, 6, 8 and 9. **Phase 3** (Viktor's go, 2026-12-28) is step 11, landed as one change.
 
 Each step leaves every site working and can be checked on its own (quickstart rows in brackets).
 
@@ -81,6 +82,7 @@ Each step leaves every site working and can be checked on its own (quickstart ro
 8. **Tailnet.** In one apply: Headscale switches to database policy mode (`HEADSCALE_POLICY_MODE=database`), the init container `policy-seed` loads the base policy with `headscale policy set` when the database holds none, and Terraform copies the base to Vault. The `stacks/vault` `ci` and `terraform_state` policies get `secret/headscale` first. Then the registry push (`src/lib/tailnet-policy.ts`, `src/server/tailnet.server.ts`): every 60 s it builds the policy, runs Headscale's check, sets it when it differs from the live one, and puts back any out-of-band change. A refused check is shown on `/admin`. `TAILNET_PUSH` turns it on. Alerts: `HeadscalePolicyPushStale`, `HeadscalePolicyPushFailing`, `HeadscalePolicyDrift`, `HeadscaleApiKeyExpiring`, and `TailscaleProbeReachesApiServer` from the tailnet probe node. [7]
 9. **Enforce per site.** Viktor reviews each site's would-block counts, covering ha-sofia's flows (R11), then switches Sofia, then Valchedrym and Mladost 3. [6]
 10. **Open ports.** Added by Viktor on 2026-12-26, built before step 3. A background loop in the app checks each recently seen device's address on the listed ports every 6 hours, one connection at a time, and the admin device list shows the results as links (`ports.*`). Nothing changes on the routers.
+11. **Self-service and redesign.** In infra first: phpipam-import's `registry_kind` per network and custom field, the `wifi` API app with its generated key, and the wifi stack's ExternalSecrets for that key and the SMTP password, `ADMIN_EMAILS`, the SMTP env and the new loops' flags. Then the app: migration 0011 (`role_requests`, the two `known_devices` columns, `site_networks`, `network_sync`), the request and decision server functions, the expiry loop, the network read loop, email, and every route in the new design. [14 to 18]
 
 ## Project Structure
 
@@ -111,8 +113,14 @@ src/server/consumers.server.ts       # names, macs.tsv
 src/lib/tailnet-policy.ts            # the tailnet policy: base + kd- hosts + a grant per ROLE_GRANTS row
 src/server/tailnet.server.ts         # the Headscale policy push every 60 s: check, set, drift restore (tailnet_sync)
 src/server/ports.server.ts           # open-port checks every 6 h (ports.*)
-src/lib/roles.ts                     # one role table: ROLE_ACCESS + router grant lines
-src/routes/admin/*                   # devices, people, merges, conflicts, sites
+src/lib/roles.ts                     # one role table: ROLE_ACCESS + router grant lines; what a role reaches by name
+src/lib/access.ts                    # which roles reach which network, from ROLE_GRANTS and site_networks (access.*)
+src/server/requests.server.ts        # Role requests: ask, replace, decide, newcomer approval (request.*)
+src/server/role-expiry.server.ts     # 60 s loop ending temporary roles (role.end-date)
+src/server/networks.server.ts        # hourly phpIPAM read into site_networks (access.networks-from-inventory)
+src/server/mail.server.ts            # nodemailer, admin and requester emails (request.email-*)
+src/routes/request.tsx, src/routes/access.tsx, src/routes/devices.tsx   # ask, roles and networks, my devices
+src/routes/admin/*                   # devices, requests, people, merges, conflicts, sites
 src/routes/index.tsx                 # this device, any site; claim, own role, rename
 e2e/                                 # acceptance scenarios by spec ID
 
@@ -122,7 +130,8 @@ scripts/site-agent/firewall.include  # rebuilds rules and sets from the state fi
 scripts/site-agent/test.sh           # fake-root harness
 scripts/{sofia-flint,london-flint,valchedrym-openwrt,mladost3-openwrt}/provision.sh   # install, conf, sysupgrade.conf
 stacks/wifi/main.tf                  # host, extra origin, per-site tokens, consumer tokens, nginx redirect and /api/registry/ deny, NetworkPolicy namespaces, Headscale key, base policy and TAILNET_PUSH
-stacks/phpipam/files/phpipam_import.py   # registry names source
+stacks/phpipam/files/phpipam_import.py   # registry names source; registry_kind per network and the wifi API app (R16)
+stacks/phpipam/main.tf               # generated key generated/phpipam/api-wifi
 stacks/headscale/                    # policy mode database, policy-seed init container, base policy copied to Vault, probe of the API server
 stacks/vault/                        # ci and terraform_state policies may write secret/headscale
 stacks/claude-sessions/files/schema.sql  # devices_by_mac dictionary; token via named collection from a Secret

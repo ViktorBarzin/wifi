@@ -148,3 +148,33 @@ Facts were read live on 2026-12-26 from the four site routers (read-only SSH), t
 ## R12. Limits stated, not fixed
 
 Device roles rest on MACs that anyone on a main LAN can copy. At Sofia, a device can also route straight to OPNsense on the transit link and skip the home router's check (ADR-0049). Viktor accepted this on 2026-12-26: roles keep household devices in their lane, and the server firewall and each service's sign-in stay the boundary.
+
+## R13. Role requests live beside the auth package's access requests
+
+- **Decision**: A new `role_requests` table holds every Role request. A newcomer's request also has a row in the auth package's `access_requests`, and approving the role request calls the package's existing approval, which adds the person to the users group in Authentik. `/pending` becomes the request form. A device has at most one open request, enforced by a partial unique index.
+- **Rationale**: The auth package already owns sign-up approval and its Authentik token can add a user to the users group; reusing it keeps one way in. Role requests carry what access requests cannot: a device, a role, an end date and a decision.
+- **Alternatives considered**: Extending `access_requests` (it belongs to `@viktorbarzin/auth`, shared by other apps). Two separate flows (rejected by Viktor, 2026-12-28).
+
+## R14. Temporary roles fall back by an in-process loop
+
+- **Decision**: `known_devices` gains `role_ends_at` and `role_fallback`. A loop started from the Nitro plugin, like the tailnet push, runs every 60 s and sets every device whose end date passed back to its fallback through the normal role write, so the routers' version bump and the tailnet push follow. Any other role write clears both columns (`role.hand-change-cancels-end`). Because the loop reads the database, an end date passed during an outage applies at the first pass after start.
+- **Rationale**: One replica with the Recreate strategy needs no lock; the existing loops show the pattern (`tailnet.server.ts`, `ports.server.ts`).
+- **Alternatives considered**: A Kubernetes CronJob (another image entry point and token for a one-line update). Router-side expiry (roles would differ between routers and the tailnet).
+
+## R15. Email through the homelab mail server
+
+- **Decision**: nodemailer as `noreply@viktorbarzin.me` to `mailserver.mailserver.svc.cluster.local:587` with STARTTLS and `servername: mail.viktorbarzin.me`, as the Jobs app does (`~/code/jobs/src/server/digest/noreply.server.ts`). The password comes from Vault `secret/platform` `mailserver_accounts` through an ExternalSecret, as Immich reads it. Admin addresses come from Terraform as `ADMIN_EMAILS` (the stack already names the admins in `admin_user_pks`). The requester's address is `auth_user.email`, unless it is the `@users.wifi.invalid` placeholder. A send failure is logged and counted, and never fails the request or the decision.
+- **Rationale**: Free, already running, one existing account; no new mail account or secret.
+- **Alternatives considered**: Home Assistant push (Viktor chose email). Reading admin emails from Authentik at send time (the reader token can, but Terraform already holds the list).
+
+## R16. Site networks come from phpIPAM's API with a read-only key
+
+- **Decision**: phpipam-import owns the network list (`NETWORKS` in `stacks/phpipam/files/phpipam_import.py`). Each `Net` gains `registry_kind` (home, guest, iot, management, servers, cameras, tailnet, or none), written to a phpIPAM custom field `custom_registry_kind` that phpipam-import adds to the `subnets` table. phpipam-import also upserts an API app `wifi` (permission read, security `ssl_code`) whose code is a generated secret at Vault `generated/phpipam/api-wifi` (ADR-0046 `generated_secret`, 32 characters). The registry reads `GET /api/wifi/subnets/` hourly from `http://phpipam.phpipam.svc.cluster.local` with `token` and `X-Forwarded-Proto: https`, keeps the subnets that have a kind into `site_networks`, and records the read time and any error. Which roles reach a network is computed from `ROLE_GRANTS`: a grant whose destination contains the network reaches all of it, a grant inside it reaches named hosts only.
+- **Rationale**: Viktor chose phpIPAM as the source and a read-only key read from inside the cluster (2026-12-28). A kind set beside each network in the same list keeps the map's filter in the inventory, not as a second list in the app. `ssl_code` needs no `api_allow_unsafe`; phpIPAM trusts `X-Forwarded-Proto` because the deployment sets `IPAM_TRUST_X_FORWARDED`.
+- **Alternatives considered**: phpIPAM's read-only MySQL user `phpipam_read` (couples the app to phpIPAM's table layout). A network constant in the app (Viktor chose the inventory). A filter by prefix and description in the app (fragile, and a second list).
+
+## R17. One design: mock A's look, mock D's screens
+
+- **Decision**: The Tailwind v4 theme takes mock A's tokens (warm paper background, terracotta primary, the serif display face for headings, the drawn house illustrations as inline SVG). The screens and components follow mock D: the house map that lights up what a role reaches, the role-by-network grid, the now-and-after panel on the request form, the request cards that show the role change and the fallback, and the admin device list grouped by house with an inline detail panel. Top navigation as in A, with an admin section. Every route moves to it, including people, sites, merges and conflicts. The mocks stay in `docs/design/redesign/` as the reference.
+- **Rationale**: Viktor picked "A's look, D's content" from four mocks on 2026-12-28.
+- **Alternatives considered**: The other mocks (B, C) and either mock alone.
