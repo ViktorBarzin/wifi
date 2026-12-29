@@ -313,7 +313,7 @@ function RequestForm({ page }: { page: RequestPage }) {
 										type="button"
 										size="sm"
 										variant="outline"
-										className="mt-2.5 flex"
+										className="mt-2.5 flex max-md:min-h-11"
 										disabled={own.isPending}
 										onClick={() => page.ownRole && own.mutate(page.ownRole)}
 									>
@@ -328,6 +328,7 @@ function RequestForm({ page }: { page: RequestPage }) {
 								</p>
 							) : null}
 							<Button
+								className="max-md:min-h-11"
 								type="submit"
 								size="lg"
 								disabled={

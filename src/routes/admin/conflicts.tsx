@@ -138,6 +138,7 @@ function Conflict({ conflict: c }: { conflict: ConflictView }) {
 					{c.dismissedAt === null ? (
 						<div className="mt-3">
 							<Button
+								className="max-md:min-h-11"
 								size="sm"
 								variant="outline"
 								disabled={dismiss.isPending}

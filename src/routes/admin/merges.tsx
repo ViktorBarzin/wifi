@@ -185,6 +185,7 @@ function Suggestion({ suggestion: s }: { suggestion: MergeSuggestionView }) {
 					</div>
 					<div className="mt-3">
 						<Button
+							className="max-md:min-h-11"
 							size="sm"
 							variant="ghost"
 							disabled={dismiss.isPending}
@@ -252,7 +253,9 @@ function ManualMerge({ devices }: { devices: KnownDeviceView[] }) {
 		<Card>
 			<CardContent className="flex flex-col gap-4">
 				<div>
-					<CardTitle>Merge any two devices</CardTitle>
+					<CardTitle role="heading" aria-level={2}>
+						Merge any two devices
+					</CardTitle>
 					<CardDescription>
 						For two devices the registry did not link, such as a phone that
 						changed its private address.

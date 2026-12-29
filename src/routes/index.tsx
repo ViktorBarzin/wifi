@@ -80,7 +80,10 @@ function Home() {
 					nav.member ? (
 						<Link
 							to="/devices"
-							className={buttonVariants({ variant: "outline" })}
+							className={cn(
+								buttonVariants({ variant: "outline" }),
+								"max-md:min-h-11",
+							)}
 						>
 							See my devices
 						</Link>
@@ -108,7 +111,9 @@ function Home() {
 				<div className="flex min-w-0 flex-col gap-5 max-md:contents md:gap-6">
 					<Card data-testid="reaches-now" className="order-1">
 						<CardContent>
-							<CardTitle>What it reaches now</CardTitle>
+							<CardTitle role="heading" aria-level={2}>
+								What it reaches now
+							</CardTitle>
 							<CardDescription>
 								{here.device.role === null
 									? "No role yet, so it is a guest."
@@ -135,7 +140,9 @@ function Home() {
 					{nav.member ? (
 						<Card className="order-4">
 							<CardContent>
-								<CardTitle>What another role would add</CardTitle>
+								<CardTitle role="heading" aria-level={2}>
+									What another role would add
+								</CardTitle>
 								<div className="mt-2">
 									<OtherRoles
 										deviceId={here.device.id}
@@ -146,7 +153,7 @@ function Home() {
 								<Link
 									to="/request"
 									search={{ device: here.device.id }}
-									className={cn(buttonVariants(), "mt-4")}
+									className={cn(buttonVariants(), "mt-4 max-md:min-h-11")}
 								>
 									Ask for another role
 								</Link>
@@ -183,7 +190,10 @@ function Landing({
 	here: ThisDeviceView | null;
 }) {
 	const signIn = (
-		<a href={nav.signInUrl} className={buttonVariants({ size: "lg" })}>
+		<a
+			href={nav.signInUrl}
+			className={cn(buttonVariants({ size: "lg" }), "max-md:min-h-11")}
+		>
 			<Icon name="user" size={18} />
 			Sign in
 		</a>
@@ -208,7 +218,9 @@ function Landing({
 			<Card>
 				<CardContent className="flex flex-wrap items-center justify-between gap-4">
 					<div>
-						<CardTitle>Sign in to use your role on this device</CardTitle>
+						<CardTitle role="heading" aria-level={2}>
+							Sign in to use your role on this device
+						</CardTitle>
 						<CardDescription>
 							A role decides what a device reaches beyond the basics. Sign in to
 							give this device your role or ask for another one.
@@ -242,7 +254,7 @@ function OpenRequest({
 	return (
 		<Card data-testid="open-request" className="bg-warning-soft/50">
 			<CardContent>
-				<CardTitle className="mb-3">
+				<CardTitle role="heading" aria-level={2} className="mb-3">
 					{mine ? "Your request" : `${request.requesterName}'s request`}
 				</CardTitle>
 				<RequestTimeline
@@ -304,7 +316,9 @@ function OwnRole({
 			className="border-success-soft bg-success-soft/60"
 		>
 			<CardContent>
-				<CardTitle>{hasMine ? "It has your role" : "Skip the wait"}</CardTitle>
+				<CardTitle role="heading" aria-level={2}>
+					{hasMine ? "It has your role" : "Skip the wait"}
+				</CardTitle>
 				<p className="mt-2 text-[15px]">
 					{hasMine ? (
 						<>
@@ -330,6 +344,7 @@ function OwnRole({
 				<div className="mt-4 flex flex-wrap gap-2">
 					{claimable ? (
 						<Button
+							className="max-md:min-h-11"
 							variant="outline"
 							disabled={claim.isPending}
 							onClick={() => claim.mutate()}
@@ -338,12 +353,17 @@ function OwnRole({
 						</Button>
 					) : null}
 					{hasMine ? null : (
-						<Button disabled={set.isPending} onClick={() => set.mutate(mine)}>
+						<Button
+							className="max-md:min-h-11"
+							disabled={set.isPending}
+							onClick={() => set.mutate(mine)}
+						>
 							<Icon name="key" size={18} />
 							Give this device my role ({mine})
 						</Button>
 					)}
 					<Button
+						className="max-md:min-h-11"
 						variant="outline"
 						disabled={set.isPending || current === null}
 						onClick={() => set.mutate(null)}
@@ -370,7 +390,9 @@ function Newcomer({ deviceId }: { deviceId: string }) {
 			className="border-warning-soft bg-warning-soft/50"
 		>
 			<CardContent>
-				<CardTitle>You are not let in yet</CardTitle>
+				<CardTitle role="heading" aria-level={2}>
+					You are not let in yet
+				</CardTitle>
 				<p className="mt-2 text-[15px]">
 					Ask for a role for this device. An admin decides; approving also lets
 					you in.
@@ -378,7 +400,7 @@ function Newcomer({ deviceId }: { deviceId: string }) {
 				<Link
 					to="/request"
 					search={{ device: deviceId }}
-					className={cn(buttonVariants(), "mt-4")}
+					className={cn(buttonVariants(), "mt-4 max-md:min-h-11")}
 				>
 					<Icon name="key" size={18} />
 					Ask for a role

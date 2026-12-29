@@ -47,7 +47,7 @@ export function DeviceFilterBar({
 				<Input
 					id="device-search"
 					type="search"
-					className="pl-10"
+					className="pl-10 max-md:min-h-11"
 					placeholder="Search by name, owner, MAC or address"
 					value={filters.q}
 					onChange={(event) => set({ q: event.target.value })}

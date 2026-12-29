@@ -94,12 +94,13 @@ export function RenameForm({
 		>
 			<Input
 				aria-label={label}
-				className="min-h-9 w-48 font-mono text-sm"
+				className="min-h-9 w-48 font-mono text-sm max-md:min-h-11"
 				placeholder="name"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
+				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"
@@ -228,7 +229,12 @@ export function MergeForm({
 				)}
 			</div>
 			<div>
-				<Button type="submit" size="sm" disabled={merge.isPending}>
+				<Button
+					className="max-md:min-h-11"
+					type="submit"
+					size="sm"
+					disabled={merge.isPending}
+				>
 					Merge
 				</Button>
 			</div>

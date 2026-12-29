@@ -127,7 +127,7 @@ export function EndDatePicker({
 					<Input
 						id={dateId}
 						type="date"
-						className="w-auto max-w-56"
+						className="w-auto max-w-56 max-md:min-h-11"
 						min={localYmd(now)}
 						max={localYmd(new Date(now.getTime() + (MAX_DAYS - 1) * DAY_MS))}
 						value={value === null ? "" : localYmd(new Date(value))}

@@ -8,6 +8,7 @@ import {
 	CardContent,
 	CardDescription,
 	CardTitle,
+	cn,
 } from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
@@ -125,7 +126,13 @@ function RequestsPage() {
 						: "Nothing waiting. New requests appear here and in your email."
 				}
 				actions={
-					<Link to="/admin" className={buttonVariants({ variant: "outline" })}>
+					<Link
+						to="/admin"
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"max-md:min-h-11",
+						)}
+					>
 						All devices
 						<Icon name="arrow" />
 					</Link>
@@ -158,7 +165,9 @@ function RequestsPage() {
 				<div className="flex min-w-0 flex-col gap-4">
 					<Card>
 						<CardContent>
-							<CardTitle>Recent decisions</CardTitle>
+							<CardTitle role="heading" aria-level={2}>
+								Recent decisions
+							</CardTitle>
 							{(decided.data ?? []).length === 0 ? (
 								<CardDescription>
 									Nothing decided in the last 30 days.
@@ -174,7 +183,9 @@ function RequestsPage() {
 					</Card>
 					<Card>
 						<CardContent>
-							<CardTitle>How deciding works</CardTitle>
+							<CardTitle role="heading" aria-level={2}>
+								How deciding works
+							</CardTitle>
 							<ul className="mt-3 flex flex-col text-[15px]">
 								{HOW.map((line) => (
 									<li
@@ -296,6 +307,7 @@ function WaitingToBeLetIn({
 								</p>
 							</div>
 							<Button
+								className="max-md:min-h-11"
 								onClick={() => approve.mutate(request.sub)}
 								disabled={busy !== null}
 							>

@@ -207,6 +207,7 @@ export function RequestCard({
 			) : null}
 			<div className="mt-4 flex flex-wrap gap-2.5">
 				<Button
+					className="max-md:min-h-11"
 					disabled={busy || askedEndPassed}
 					onClick={() =>
 						onApprove({ role: card.role, endsAt: card.endsAt, note: null })
@@ -216,6 +217,7 @@ export function RequestCard({
 					Approve as asked
 				</Button>
 				<Button
+					className="max-md:min-h-11"
 					variant="outline"
 					aria-expanded={panel === "change"}
 					aria-controls={`${ids}-change`}
@@ -225,7 +227,7 @@ export function RequestCard({
 				</Button>
 				<Button
 					variant="ghost"
-					className="text-primary"
+					className="text-primary max-md:min-h-11"
 					aria-expanded={panel === "refuse"}
 					aria-controls={`${ids}-refuse`}
 					onClick={() => toggle("refuse")}
@@ -284,7 +286,12 @@ export function RequestCard({
 						onChange={setNote}
 					/>
 					<div>
-						<Button type="submit" size="sm" disabled={busy || dateMissing}>
+						<Button
+							className="max-md:min-h-11"
+							type="submit"
+							size="sm"
+							disabled={busy || dateMissing}
+						>
 							Approve with changes
 						</Button>
 					</div>
@@ -311,6 +318,7 @@ export function RequestCard({
 					</p>
 					<div>
 						<Button
+							className="max-md:min-h-11"
 							type="submit"
 							size="sm"
 							variant="destructive"

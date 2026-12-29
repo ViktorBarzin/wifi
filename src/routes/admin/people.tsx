@@ -103,7 +103,9 @@ function PeoplePage() {
 			/>
 			<Card className="mb-6">
 				<CardContent>
-					<CardTitle>Add a person</CardTitle>
+					<CardTitle role="heading" aria-level={2}>
+						Add a person
+					</CardTitle>
 					<CardDescription>
 						An account is listed once it has signed in to {app.displayName}.
 						Home Assistant persons are the person.* ids at each house.
@@ -275,6 +277,7 @@ function PersonForm({
 		>
 			{placeholder}
 			<Input
+				className="max-md:min-h-11"
 				id={`${ids}-${key}`}
 				aria-label={`${placeholder} of ${labelFor}`}
 				placeholder={key === "name" ? "Name" : "person.name"}
@@ -315,6 +318,7 @@ function PersonForm({
 			{input("haPersonLondon", "HA person in London")}
 			<div className="sm:col-span-2">
 				<Button
+					className="max-md:min-h-11"
 					type="submit"
 					size="sm"
 					variant={action === "Save" ? "outline" : "default"}
@@ -341,7 +345,7 @@ function DeleteButton({ person }: { person: PersonView }) {
 			<Button
 				size="sm"
 				variant="ghost"
-				className="text-destructive"
+				className="text-destructive max-md:min-h-11"
 				disabled={remove.isPending}
 				onClick={() => {
 					if (

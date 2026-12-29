@@ -6,6 +6,7 @@ import {
 	CardContent,
 	CardDescription,
 	CardTitle,
+	cn,
 } from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
@@ -74,7 +75,10 @@ function DevicesPage() {
 				title="My devices"
 				description="Devices you own, at any house. Each keeps its role wherever it goes."
 				actions={
-					<Link to="/request" className={buttonVariants()}>
+					<Link
+						to="/request"
+						className={cn(buttonVariants(), "max-md:min-h-11")}
+					>
 						Ask for a role
 						<Icon name="arrow" size={18} />
 					</Link>
@@ -119,7 +123,9 @@ function DevicesPage() {
 				</div>
 				<Card>
 					<CardContent>
-						<CardTitle>Missing a device?</CardTitle>
+						<CardTitle role="heading" aria-level={2}>
+							Missing a device?
+						</CardTitle>
 						<CardDescription>
 							A device shows up here once you open this site on it while it is
 							on a home Wi-Fi, sign in and claim it on This device. It stays
@@ -173,7 +179,10 @@ function DeviceRow({
 				<Link
 					to="/request"
 					search={{ device: device.id }}
-					className={buttonVariants({ variant: "outline", size: "sm" })}
+					className={cn(
+						buttonVariants({ variant: "outline", size: "sm" }),
+						"max-md:min-h-11",
+					)}
 				>
 					Ask for a role
 				</Link>
@@ -235,7 +244,9 @@ function PastRequests({ requests }: { requests: RoleRequestView[] }) {
 	return (
 		<Card data-testid="past-requests">
 			<CardContent>
-				<CardTitle>Past requests</CardTitle>
+				<CardTitle role="heading" aria-level={2}>
+					Past requests
+				</CardTitle>
 				<ul className="mt-3 divide-y">
 					{requests.map((r) => {
 						const status = STATUS[r.status as Exclude<RequestStatus, "open">];
@@ -274,10 +285,13 @@ function PastRequests({ requests }: { requests: RoleRequestView[] }) {
 										<Link
 											to="/request"
 											search={{ device: r.deviceId, role: r.role }}
-											className={buttonVariants({
-												variant: "outline",
-												size: "sm",
-											})}
+											className={cn(
+												buttonVariants({
+													variant: "outline",
+													size: "sm",
+												}),
+												"max-md:min-h-11",
+											)}
 										>
 											Ask again
 										</Link>

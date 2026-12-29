@@ -146,6 +146,7 @@ export function DeviceDetail({
 				</div>
 				{onClose ? (
 					<Button
+						className="max-md:min-h-11 max-md:min-w-11"
 						variant="ghost"
 						size="icon-sm"
 						aria-label="Close details"
@@ -409,7 +410,7 @@ export function DeviceDetail({
 				<Button
 					variant="outline"
 					size="sm"
-					className="text-destructive"
+					className="text-destructive max-md:min-h-11"
 					disabled={remove.isPending}
 					onClick={() => {
 						if (
@@ -518,13 +519,14 @@ function TailnetForm({
 		>
 			<Input
 				aria-label={label}
-				className="min-h-9 w-32 font-mono text-sm"
+				className="min-h-9 w-32 font-mono text-sm max-md:min-h-11"
 				inputMode="numeric"
 				placeholder="node id"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
+				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"
@@ -584,12 +586,13 @@ function ReservationForm({
 			</span>
 			<Input
 				aria-label={`Address of ${mac} at ${site}`}
-				className="min-h-9 w-40 font-mono text-sm"
+				className="min-h-9 w-40 font-mono text-sm max-md:min-h-11"
 				placeholder="address"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
+				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"

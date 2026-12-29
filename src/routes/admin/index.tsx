@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { buttonVariants, Card, CardContent } from "@viktorbarzin/ui";
+import { buttonVariants, Card, CardContent, cn } from "@viktorbarzin/ui";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useState, useSyncExternalStore } from "react";
 import { app } from "#/app.config";
@@ -141,7 +141,10 @@ function DevicesPage() {
 				actions={
 					<Link
 						to="/admin/requests"
-						className={buttonVariants({ variant: "outline" })}
+						className={cn(
+							buttonVariants({ variant: "outline" }),
+							"max-md:min-h-11",
+						)}
 					>
 						Role requests
 						<Icon name="arrow" />

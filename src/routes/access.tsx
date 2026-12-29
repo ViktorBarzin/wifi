@@ -69,7 +69,9 @@ function AccessMap({ page }: { page: AccessMapPage }) {
 				<SyncNote page={page} />
 				<Card data-testid="role-picker">
 					<CardContent>
-						<CardTitle>Pick a role to see what it reaches</CardTitle>
+						<CardTitle role="heading" aria-level={2}>
+							Pick a role to see what it reaches
+						</CardTitle>
 						<div className="mt-4">
 							<RoleChips value={role} onChange={setRole} />
 						</div>
@@ -105,7 +107,9 @@ function AccessMap({ page }: { page: AccessMapPage }) {
 				</Card>
 				<Card>
 					<CardContent>
-						<CardTitle>Every role</CardTitle>
+						<CardTitle role="heading" aria-level={2}>
+							Every role
+						</CardTitle>
 						<CardDescription>
 							What each role adds to the basics, the same at every house and on
 							the tailnet.
@@ -117,7 +121,9 @@ function AccessMap({ page }: { page: AccessMapPage }) {
 				</Card>
 				<Card data-testid="access-grid">
 					<CardContent>
-						<CardTitle>Who reaches each network</CardTitle>
+						<CardTitle role="heading" aria-level={2}>
+							Who reaches each network
+						</CardTitle>
 						<CardDescription>
 							{hereNet ? (
 								<span data-testid="here-network">

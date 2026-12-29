@@ -166,7 +166,7 @@ export function RequestTimeline({
 					type="button"
 					size="sm"
 					variant="outline"
-					className="mt-4"
+					className="mt-4 max-md:min-h-11"
 					onClick={onWithdraw}
 				>
 					Withdraw
