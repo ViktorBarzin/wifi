@@ -72,7 +72,6 @@ beforeAll(async () => {
 			OIDC_CLIENT_SECRET: mock.clientSecret,
 			BETTER_AUTH_SECRET: "test-secret-0123456789abcdef0123456789abcdef",
 			AUTHENTIK_API_URL: mock.apiUrl,
-			AUTHENTIK_READER_TOKEN: mock.readerToken,
 			AUTHENTIK_APPROVER_TOKEN: mock.approverToken,
 			ROUTER_TOKEN,
 			ROUTER_TOKEN_LONDON: token(LONDON),

@@ -58,7 +58,6 @@ const server = Bun.spawn(
 			OIDC_CLIENT_SECRET: mock.clientSecret,
 			BETTER_AUTH_SECRET: "e2e-secret-0123456789abcdef0123456789abcdef",
 			AUTHENTIK_API_URL: mock.apiUrl,
-			AUTHENTIK_READER_TOKEN: mock.readerToken,
 			AUTHENTIK_APPROVER_TOKEN: mock.approverToken,
 			// Role request mail lands in the outbox; the network read stays
 			// off in test (NETWORK_READ unset), the role expiry loop on.
