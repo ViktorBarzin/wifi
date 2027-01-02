@@ -1,8 +1,13 @@
-import { Button, cn, Textarea } from "@viktorbarzin/ui";
+import {
+	Button,
+	cn,
+	NativeSelect,
+	NativeSelectOption,
+	Textarea,
+} from "@viktorbarzin/ui";
 import { type ReactNode, useId, useState } from "react";
 import { EndDatePicker } from "#/components/end-date-picker";
 import { Icon } from "#/components/icon";
-import { NativeSelect } from "#/components/native-select";
 import { ErrorText } from "#/components/registry";
 import { RoleBadge } from "#/components/role-badge";
 import { StatusBadge } from "#/components/status-badge";
@@ -112,7 +117,7 @@ export function RequestCard({
 			id={`request-${card.id}`}
 			data-testid="request-card"
 			data-request-id={card.id}
-			className="min-w-0 scroll-mt-28 rounded-xl border bg-card p-5 shadow-[0_2px_3px_#312f1b05] target:ring-3 target:ring-ring/60 sm:px-6"
+			className="min-w-0 scroll-mt-28 rounded-xl border bg-card p-5 shadow-[0_2px_3px_var(--panel-shadow)] target:ring-3 target:ring-ring/60 sm:px-6"
 		>
 			<header className="flex items-start gap-3">
 				<Avatar name={card.requesterName} />
@@ -207,7 +212,6 @@ export function RequestCard({
 			) : null}
 			<div className="mt-4 flex flex-wrap gap-2.5">
 				<Button
-					className="max-md:min-h-11"
 					disabled={busy || askedEndPassed}
 					onClick={() =>
 						onApprove({ role: card.role, endsAt: card.endsAt, note: null })
@@ -217,7 +221,6 @@ export function RequestCard({
 					Approve as asked
 				</Button>
 				<Button
-					className="max-md:min-h-11"
 					variant="outline"
 					aria-expanded={panel === "change"}
 					aria-controls={`${ids}-change`}
@@ -227,7 +230,7 @@ export function RequestCard({
 				</Button>
 				<Button
 					variant="ghost"
-					className="text-primary max-md:min-h-11"
+					className="text-primary"
 					aria-expanded={panel === "refuse"}
 					aria-controls={`${ids}-refuse`}
 					onClick={() => toggle("refuse")}
@@ -252,16 +255,16 @@ export function RequestCard({
 						<NativeSelect
 							id={`${ids}-role`}
 							aria-label="Role to approve"
-							className="w-auto max-w-64"
+							className="max-w-64"
 							value={role}
 							onChange={(event) => {
 								if (isRole(event.target.value)) setRole(event.target.value);
 							}}
 						>
 							{ROLES.map((r) => (
-								<option key={r} value={r}>
+								<NativeSelectOption key={r} value={r}>
 									{r}
-								</option>
+								</NativeSelectOption>
 							))}
 						</NativeSelect>
 					</label>
@@ -286,12 +289,7 @@ export function RequestCard({
 						onChange={setNote}
 					/>
 					<div>
-						<Button
-							className="max-md:min-h-11"
-							type="submit"
-							size="sm"
-							disabled={busy || dateMissing}
-						>
+						<Button type="submit" size="sm" disabled={busy || dateMissing}>
 							Approve with changes
 						</Button>
 					</div>
@@ -318,7 +316,6 @@ export function RequestCard({
 					</p>
 					<div>
 						<Button
-							className="max-md:min-h-11"
 							type="submit"
 							size="sm"
 							variant="destructive"

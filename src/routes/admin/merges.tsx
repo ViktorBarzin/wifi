@@ -6,13 +6,14 @@ import {
 	CardContent,
 	CardDescription,
 	CardTitle,
+	NativeSelect,
+	NativeSelectOption,
 } from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useState } from "react";
 import { app } from "#/app.config";
 import { Icon } from "#/components/icon";
-import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
 import {
 	deviceTitle,
@@ -185,7 +186,6 @@ function Suggestion({ suggestion: s }: { suggestion: MergeSuggestionView }) {
 					</div>
 					<div className="mt-3">
 						<Button
-							className="max-md:min-h-11"
 							size="sm"
 							variant="ghost"
 							disabled={dismiss.isPending}
@@ -235,16 +235,17 @@ function ManualMerge({ devices }: { devices: KnownDeviceView[] }) {
 		>
 			{text}
 			<NativeSelect
+				className="w-full"
 				id={id}
 				aria-label={label}
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
 			>
-				<option value="">Choose a device</option>
+				<NativeSelectOption value="">Choose a device</NativeSelectOption>
 				{devices.map((d) => (
-					<option key={d.id} value={d.id}>
+					<NativeSelectOption key={d.id} value={d.id}>
 						{optionLabel(d)}
-					</option>
+					</NativeSelectOption>
 				))}
 			</NativeSelect>
 		</label>
@@ -253,9 +254,7 @@ function ManualMerge({ devices }: { devices: KnownDeviceView[] }) {
 		<Card>
 			<CardContent className="flex flex-col gap-4">
 				<div>
-					<CardTitle role="heading" aria-level={2}>
-						Merge any two devices
-					</CardTitle>
+					<CardTitle>Merge any two devices</CardTitle>
 					<CardDescription>
 						For two devices the registry did not link, such as a phone that
 						changed its private address.

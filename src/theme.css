@@ -7,6 +7,8 @@
  *   text colour and a soft fill.
  * - one colour pair per role: `--role-<r>` (text, dot) and `--role-<r>-soft`
  *   (fill); `[data-role]` picks the pair into `--role` and `--role-soft`.
+ * - `--panel-shadow`: the faint shadow under the admin detail and request
+ *   panels, the same in both modes.
  *
  * The dark values go in both dark blocks: the first is a person's dark
  * choice, the second a dark device with no choice.
@@ -16,6 +18,7 @@
 	--success-soft: oklch(0.95 0.03 155);
 	--warning: oklch(0.48 0.1 70);
 	--warning-soft: oklch(0.96 0.05 90);
+	--panel-shadow: #312f1b05;
 
 	--role-admin: #7a3e9d;
 	--role-admin-soft: #f1e7f6;

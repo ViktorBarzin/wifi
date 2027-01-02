@@ -90,8 +90,8 @@ describe("RequestCard", () => {
 		const approve = screen.getByRole("button", {
 			name: "Approve with changes",
 		});
-		fireEvent.click(screen.getByLabelText("No end"));
-		fireEvent.click(screen.getByLabelText("Pick a date"));
+		fireEvent.click(screen.getByRole("radio", { name: "No end" }));
+		fireEvent.click(screen.getByRole("radio", { name: "Pick a date" }));
 		expect(approve).toBeDisabled();
 		const day = `${THIS_YEAR}-01-10`;
 		fireEvent.change(screen.getByLabelText("Last day"), {
@@ -117,7 +117,7 @@ describe("RequestCard", () => {
 		expect(screen.getByTestId("changed-gain")).toHaveTextContent(
 			"Reaches nothing more than it does now.",
 		);
-		fireEvent.click(screen.getByLabelText("No end"));
+		fireEvent.click(screen.getByRole("radio", { name: "No end" }));
 		fireEvent.change(screen.getByLabelText(/Note to Nina/), {
 			target: { value: "  The TV only  " },
 		});

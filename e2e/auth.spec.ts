@@ -78,14 +78,17 @@ test("off every site's home Wi-Fi the page says so and offers no buttons", async
 	await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
-test("on a phone the tab bar leads to Account, which shows a long email inside the screen", async ({
+test("on a phone the tab bar's More leads to Account, which shows a long email inside the screen", async ({
 	browser,
 }) => {
 	const email = "a-long-family-member-name@example.com";
 	await addUser(email, [app.usersGroup]);
 	const page = await signedInPage(browser, email);
 	await page.setViewportSize({ width: 390, height: 800 });
-	const account = page.getByRole("link", { name: "Account", exact: true });
+	await page.getByRole("button", { name: "More" }).click();
+	const account = page
+		.getByRole("dialog", { name: "More" })
+		.getByRole("link", { name: "Account", exact: true });
 	await expect(account).toBeVisible();
 	await account.click();
 	await page.waitForURL("**/account");
@@ -94,6 +97,28 @@ test("on a phone the tab bar leads to Account, which shows a long email inside t
 	const name = await user.boundingBox();
 	if (!name) throw new Error("account page not laid out");
 	expect(name.x + name.width).toBeLessThanOrEqual(390);
+});
+
+test("on a phone an admin finds the admin pages under More", async ({
+	browser,
+}) => {
+	await addUser("phone-admin@example.com", [app.usersGroup, app.adminsGroup]);
+	const page = await signedInPage(browser, "phone-admin@example.com");
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.getByRole("button", { name: "More" }).click();
+	const more = page.getByRole("dialog", { name: "More" });
+	for (const name of [
+		"Account",
+		"All devices",
+		"People",
+		"Houses",
+		"Merges",
+		"Conflicts",
+	])
+		await expect(more.getByRole("link", { name, exact: true })).toBeVisible();
+	await more.getByRole("link", { name: "Houses", exact: true }).click();
+	await page.waitForURL("**/admin/sites");
+	await expect(more).toBeHidden();
 });
 
 test("a non-member is led to the request form, /pending forwards there, and an admin lets them in from Waiting to be let in", async ({

@@ -1,10 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Card, CardContent } from "@viktorbarzin/ui";
+import {
+	Card,
+	CardContent,
+	NativeSelect,
+	NativeSelectOption,
+} from "@viktorbarzin/ui";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 import { app } from "#/app.config";
 import { HouseArt } from "#/components/house-art";
-import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
 import { ErrorText, writeHeaders } from "#/components/registry";
 import { StatusBadge } from "#/components/status-badge";
@@ -151,6 +155,7 @@ function SiteCard({ site }: { site: SiteData }) {
 						>
 							Mode
 							<NativeSelect
+								className="w-full"
 								id={`mode-${site.id}`}
 								aria-label={`Mode of ${site.id}`}
 								value={site.mode}
@@ -163,9 +168,9 @@ function SiteCard({ site }: { site: SiteData }) {
 								}}
 							>
 								{SITE_MODES.map((m) => (
-									<option key={m} value={m}>
+									<NativeSelectOption key={m} value={m}>
 										{MODE_TEXT[m]}
-									</option>
+									</NativeSelectOption>
 								))}
 							</NativeSelect>
 							<ErrorText error={mode.error} />
@@ -176,6 +181,7 @@ function SiteCard({ site }: { site: SiteData }) {
 						>
 							Management
 							<NativeSelect
+								className="w-full"
 								id={`manage-${site.id}`}
 								aria-label={`Management of ${site.id}`}
 								value={site.manage}
@@ -188,13 +194,13 @@ function SiteCard({ site }: { site: SiteData }) {
 								}}
 							>
 								{SITE_MANAGES.map((m) => (
-									<option
+									<NativeSelectOption
 										key={m}
 										value={m}
 										disabled={m === "manage" && !site.agentManages}
 									>
 										{MANAGE_TEXT[m]}
-									</option>
+									</NativeSelectOption>
 								))}
 							</NativeSelect>
 							{site.agentManages ? null : (

@@ -1,8 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CLIENT_ID_HEADER, clientId } from "@viktorbarzin/realtime/client";
-import { Button, Input } from "@viktorbarzin/ui";
+import {
+	Button,
+	Input,
+	NativeSelect,
+	NativeSelectOption,
+} from "@viktorbarzin/ui";
 import { useState } from "react";
-import { NativeSelect } from "#/components/native-select";
 import { deviceKeys } from "#/lib/query-keys";
 import type { SuggestionDevice } from "#/lib/registry";
 import { isRole, ROLES, type Role } from "#/lib/roles";
@@ -42,7 +46,6 @@ export function RoleSelect({
 	return (
 		<NativeSelect
 			aria-label={label}
-			className="min-h-9 w-auto py-1 text-sm"
 			value={value ?? "guest"}
 			disabled={disabled}
 			onChange={(event) => {
@@ -50,11 +53,11 @@ export function RoleSelect({
 				onChange(isRole(v) ? v : null);
 			}}
 		>
-			<option value="guest">guest</option>
+			<NativeSelectOption value="guest">guest</NativeSelectOption>
 			{ROLES.map((role) => (
-				<option key={role} value={role}>
+				<NativeSelectOption key={role} value={role}>
 					{role}
-				</option>
+				</NativeSelectOption>
 			))}
 		</NativeSelect>
 	);
@@ -94,13 +97,12 @@ export function RenameForm({
 		>
 			<Input
 				aria-label={label}
-				className="min-h-9 w-48 font-mono text-sm max-md:min-h-11"
+				className="min-h-9 w-48 font-mono text-sm"
 				placeholder="name"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
-				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"
@@ -187,16 +189,15 @@ export function MergeForm({
 					Name
 					<NativeSelect
 						aria-label="Name to keep"
-						className="min-h-9 w-auto py-1 text-sm"
 						value={name ?? ""}
 						onChange={(event) =>
 							setName(event.target.value === "" ? null : event.target.value)
 						}
 					>
 						{names.map((n) => (
-							<option key={n ?? ""} value={n ?? ""}>
+							<NativeSelectOption key={n ?? ""} value={n ?? ""}>
 								{n ?? "no name"}
-							</option>
+							</NativeSelectOption>
 						))}
 					</NativeSelect>
 				</span>
@@ -204,16 +205,15 @@ export function MergeForm({
 					Owner
 					<NativeSelect
 						aria-label="Owner to keep"
-						className="min-h-9 w-auto py-1 text-sm"
 						value={ownerId ?? ""}
 						onChange={(event) =>
 							setOwnerId(event.target.value === "" ? null : event.target.value)
 						}
 					>
 						{owners.map((o) => (
-							<option key={o?.id ?? ""} value={o?.id ?? ""}>
+							<NativeSelectOption key={o?.id ?? ""} value={o?.id ?? ""}>
 								{o?.name ?? "nobody"}
-							</option>
+							</NativeSelectOption>
 						))}
 					</NativeSelect>
 				</span>
@@ -229,12 +229,7 @@ export function MergeForm({
 				)}
 			</div>
 			<div>
-				<Button
-					className="max-md:min-h-11"
-					type="submit"
-					size="sm"
-					disabled={merge.isPending}
-				>
+				<Button type="submit" size="sm" disabled={merge.isPending}>
 					Merge
 				</Button>
 			</div>

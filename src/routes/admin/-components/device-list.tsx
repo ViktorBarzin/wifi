@@ -1,7 +1,6 @@
-import { cn, Input } from "@viktorbarzin/ui";
+import { cn, Input, NativeSelect, NativeSelectOption } from "@viktorbarzin/ui";
 import type { ReactNode } from "react";
 import { Icon } from "#/components/icon";
-import { NativeSelect } from "#/components/native-select";
 import { RoleBadge } from "#/components/role-badge";
 import { StatusBadge } from "#/components/status-badge";
 import { siteLabel } from "#/lib/access";
@@ -47,7 +46,7 @@ export function DeviceFilterBar({
 				<Input
 					id="device-search"
 					type="search"
-					className="pl-10 max-md:min-h-11"
+					className="pl-10"
 					placeholder="Search by name, owner, MAC or address"
 					value={filters.q}
 					onChange={(event) => set({ q: event.target.value })}
@@ -55,47 +54,47 @@ export function DeviceFilterBar({
 			</div>
 			<NativeSelect
 				aria-label="House"
-				className="md:w-auto md:min-w-36"
+				className="w-full md:w-fit md:min-w-36"
 				value={filters.house}
 				onChange={(event) => set({ house: event.target.value })}
 			>
-				<option value="">All houses</option>
+				<NativeSelectOption value="">All houses</NativeSelectOption>
 				{houses.map((h) => (
-					<option key={h} value={h}>
+					<NativeSelectOption key={h} value={h}>
 						{siteLabel(h)}
-					</option>
+					</NativeSelectOption>
 				))}
-				<option value="none">Not seen yet</option>
+				<NativeSelectOption value="none">Not seen yet</NativeSelectOption>
 			</NativeSelect>
 			<NativeSelect
 				aria-label="Role"
-				className="md:w-auto md:min-w-32"
+				className="w-full md:w-fit md:min-w-32"
 				value={filters.role}
 				onChange={(event) => {
 					const v = event.target.value;
 					set({ role: v === "guest" || isRole(v) ? v : "" });
 				}}
 			>
-				<option value="">All roles</option>
+				<NativeSelectOption value="">All roles</NativeSelectOption>
 				{ROLES_BY_ACCESS.map((r) => (
-					<option key={r} value={r}>
+					<NativeSelectOption key={r} value={r}>
 						{r}
-					</option>
+					</NativeSelectOption>
 				))}
 			</NativeSelect>
 			<NativeSelect
 				aria-label="Owner"
-				className="md:w-auto md:min-w-36"
+				className="w-full md:w-fit md:min-w-36"
 				value={filters.owner}
 				onChange={(event) => set({ owner: event.target.value })}
 			>
-				<option value="">Any owner</option>
+				<NativeSelectOption value="">Any owner</NativeSelectOption>
 				{people.map((p) => (
-					<option key={p.id} value={p.id}>
+					<NativeSelectOption key={p.id} value={p.id}>
 						{p.name}
-					</option>
+					</NativeSelectOption>
 				))}
-				<option value="none">No owner</option>
+				<NativeSelectOption value="none">No owner</NativeSelectOption>
 			</NativeSelect>
 			<label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-input bg-card px-3.5 font-semibold">
 				<input

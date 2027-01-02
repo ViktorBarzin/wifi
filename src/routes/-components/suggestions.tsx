@@ -43,9 +43,7 @@ export function Suggestions({
 	return (
 		<Card data-testid="suggestions">
 			<CardContent>
-				<CardTitle role="heading" aria-level={2}>
-					Possible duplicates
-				</CardTitle>
+				<CardTitle>Possible duplicates</CardTitle>
 				<CardDescription>
 					One device can show up twice, for example after it changed its
 					address. Merging keeps one record.
@@ -85,7 +83,6 @@ export function Suggestions({
 								)}
 								<div>
 									<Button
-										className="max-md:min-h-11"
 										size="sm"
 										variant="outline"
 										disabled={dismiss.isPending}

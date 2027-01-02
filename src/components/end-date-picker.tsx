@@ -1,4 +1,4 @@
-import { cn, Input } from "@viktorbarzin/ui";
+import { Input, Label, RadioGroup, RadioGroupItem } from "@viktorbarzin/ui";
 import { useId, useState } from "react";
 import { formatEndDate, useTimeZone } from "#/lib/time-zone";
 
@@ -95,29 +95,23 @@ export function EndDatePicker({
 	return (
 		<fieldset data-testid="end-date-picker">
 			<legend className="mb-2.5 text-[17px] font-bold">{label}</legend>
-			<div className="flex flex-wrap gap-2">
+			<RadioGroup
+				aria-label={label}
+				name={`${dateId}-end`}
+				value={shown}
+				onValueChange={(next) => {
+					const picked = CHOICES.find((c) => c.value === next);
+					if (picked) pick(picked.value);
+				}}
+				className="flex flex-wrap gap-x-5 gap-y-3"
+			>
 				{CHOICES.map((c) => (
-					<label key={c.value} className="cursor-pointer">
-						<input
-							type="radio"
-							name={`${dateId}-end`}
-							value={c.value}
-							checked={shown === c.value}
-							onChange={() => pick(c.value)}
-							className="peer sr-only"
-						/>
-						<span
-							className={cn(
-								"inline-flex min-h-11 items-center rounded-full border border-input bg-card px-4 text-[15px] font-semibold transition-colors",
-								"peer-checked:border-foreground peer-checked:bg-foreground peer-checked:text-background",
-								"peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
-							)}
-						>
-							{c.label}
-						</span>
-					</label>
+					<Label key={c.value} className="text-[15px] font-semibold">
+						<RadioGroupItem value={c.value} />
+						{c.label}
+					</Label>
 				))}
-			</div>
+			</RadioGroup>
 			{shown === "date" ? (
 				<label
 					htmlFor={dateId}
@@ -127,7 +121,7 @@ export function EndDatePicker({
 					<Input
 						id={dateId}
 						type="date"
-						className="w-auto max-w-56 max-md:min-h-11"
+						className="w-auto max-w-56"
 						min={localYmd(now)}
 						max={localYmd(new Date(now.getTime() + (MAX_DAYS - 1) * DAY_MS))}
 						value={value === null ? "" : localYmd(new Date(value))}

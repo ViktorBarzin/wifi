@@ -1,9 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Button, cn, Input } from "@viktorbarzin/ui";
+import {
+	Button,
+	cn,
+	Input,
+	NativeSelect,
+	NativeSelectOption,
+} from "@viktorbarzin/ui";
 import { type ReactNode, useState } from "react";
 import { Icon } from "#/components/icon";
-import { NativeSelect } from "#/components/native-select";
 import {
 	ErrorText,
 	RenameForm,
@@ -125,7 +130,7 @@ export function DeviceDetail({
 			data-testid="device-detail"
 			data-device-id={device.id}
 			aria-label={`Details of ${deviceLabel(device)}`}
-			className="min-w-0 rounded-xl border bg-card p-5 shadow-[0_2px_3px_#312f1b05] sm:px-7 sm:py-6"
+			className="min-w-0 rounded-xl border bg-card p-5 shadow-[0_2px_3px_var(--panel-shadow)] sm:px-7 sm:py-6"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
@@ -146,7 +151,6 @@ export function DeviceDetail({
 				</div>
 				{onClose ? (
 					<Button
-						className="max-md:min-h-11 max-md:min-w-11"
 						variant="ghost"
 						size="icon-sm"
 						aria-label="Close details"
@@ -189,7 +193,7 @@ export function DeviceDetail({
 				<Field label="Owner">
 					<NativeSelect
 						aria-label={`Owner of ${key}`}
-						className="w-auto max-w-64 min-w-40"
+						className="max-w-64 min-w-40"
 						value={device.owner?.id ?? ""}
 						disabled={owner.isPending}
 						onChange={(event) =>
@@ -198,11 +202,11 @@ export function DeviceDetail({
 							)
 						}
 					>
-						<option value="">No owner</option>
+						<NativeSelectOption value="">No owner</NativeSelectOption>
 						{people.map((p) => (
-							<option key={p.id} value={p.id}>
+							<NativeSelectOption key={p.id} value={p.id}>
 								{p.name}
-							</option>
+							</NativeSelectOption>
 						))}
 					</NativeSelect>
 					<p
@@ -410,7 +414,7 @@ export function DeviceDetail({
 				<Button
 					variant="outline"
 					size="sm"
-					className="text-destructive max-md:min-h-11"
+					className="text-destructive"
 					disabled={remove.isPending}
 					onClick={() => {
 						if (
@@ -519,14 +523,13 @@ function TailnetForm({
 		>
 			<Input
 				aria-label={label}
-				className="min-h-9 w-32 font-mono text-sm max-md:min-h-11"
+				className="min-h-9 w-32 font-mono text-sm"
 				inputMode="numeric"
 				placeholder="node id"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
-				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"
@@ -586,13 +589,12 @@ function ReservationForm({
 			</span>
 			<Input
 				aria-label={`Address of ${mac} at ${site}`}
-				className="min-h-9 w-40 font-mono text-sm max-md:min-h-11"
+				className="min-h-9 w-40 font-mono text-sm"
 				placeholder="address"
 				value={value}
 				onChange={(event) => setValue(event.target.value)}
 			/>
 			<Button
-				className="max-md:min-h-11"
 				type="submit"
 				size="sm"
 				variant="outline"

@@ -7,12 +7,13 @@ import {
 	CardDescription,
 	CardTitle,
 	Input,
+	NativeSelect,
+	NativeSelectOption,
 } from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useId, useState } from "react";
 import { app } from "#/app.config";
-import { NativeSelect } from "#/components/native-select";
 import { PageError } from "#/components/page-error";
 import { ErrorText, writeHeaders } from "#/components/registry";
 import { deviceKeys } from "#/lib/query-keys";
@@ -103,9 +104,7 @@ function PeoplePage() {
 			/>
 			<Card className="mb-6">
 				<CardContent>
-					<CardTitle role="heading" aria-level={2}>
-						Add a person
-					</CardTitle>
+					<CardTitle>Add a person</CardTitle>
 					<CardDescription>
 						An account is listed once it has signed in to {app.displayName}.
 						Home Assistant persons are the person.* ids at each house.
@@ -222,20 +221,23 @@ function AccountSelect({
 	const known = accounts.some((a) => a.sub === value);
 	return (
 		<NativeSelect
+			className="w-full"
 			id={id}
 			aria-label={`Account of ${labelFor}`}
 			value={value}
 			onChange={(event) => onChange(event.target.value)}
 		>
-			<option value="">no account</option>
-			{value !== "" && !known ? <option value={value}>{value}</option> : null}
+			<NativeSelectOption value="">no account</NativeSelectOption>
+			{value !== "" && !known ? (
+				<NativeSelectOption value={value}>{value}</NativeSelectOption>
+			) : null}
 			{accounts.map((a) => {
 				const taken = holder.get(a.sub);
 				const other = taken !== undefined && a.sub !== value;
 				return (
-					<option key={a.sub} value={a.sub} disabled={other}>
+					<NativeSelectOption key={a.sub} value={a.sub} disabled={other}>
 						{other ? `${a.username} (${taken})` : a.username}
-					</option>
+					</NativeSelectOption>
 				);
 			})}
 		</NativeSelect>
@@ -277,7 +279,6 @@ function PersonForm({
 		>
 			{placeholder}
 			<Input
-				className="max-md:min-h-11"
 				id={`${ids}-${key}`}
 				aria-label={`${placeholder} of ${labelFor}`}
 				placeholder={key === "name" ? "Name" : "person.name"}
@@ -318,7 +319,6 @@ function PersonForm({
 			{input("haPersonLondon", "HA person in London")}
 			<div className="sm:col-span-2">
 				<Button
-					className="max-md:min-h-11"
 					type="submit"
 					size="sm"
 					variant={action === "Save" ? "outline" : "default"}
@@ -345,7 +345,7 @@ function DeleteButton({ person }: { person: PersonView }) {
 			<Button
 				size="sm"
 				variant="ghost"
-				className="text-destructive max-md:min-h-11"
+				className="text-destructive"
 				disabled={remove.isPending}
 				onClick={() => {
 					if (

@@ -67,7 +67,7 @@ describe("EndDatePicker", () => {
 		const seen: (string | null)[] = [];
 		const { unmount } = render(<Harness onValue={(v) => seen.push(v)} />);
 		const before = Date.now();
-		fireEvent.click(screen.getByLabelText("1 week"));
+		fireEvent.click(screen.getByRole("radio", { name: "1 week" }));
 		const week = seen.at(-1) as string;
 		expect(new Date(week).getTime() - before).toBeGreaterThanOrEqual(
 			7 * 86_400_000 - 1000,
@@ -76,7 +76,7 @@ describe("EndDatePicker", () => {
 			7 * 86_400_000 + 5000,
 		);
 		expect(screen.getByTestId("end-date")).toHaveTextContent("Ends");
-		fireEvent.click(screen.getByLabelText("No end"));
+		fireEvent.click(screen.getByRole("radio", { name: "No end" }));
 		expect(seen.at(-1)).toBeNull();
 		expect(screen.queryByTestId("end-date")).toBeNull();
 		unmount();
@@ -85,7 +85,7 @@ describe("EndDatePicker", () => {
 	test("US9.1 request.one-role-one-device: Pick a date shows a day field whose day ends at 23:59:59 local", () => {
 		const seen: (string | null)[] = [];
 		const { unmount } = render(<Harness onValue={(v) => seen.push(v)} />);
-		fireEvent.click(screen.getByLabelText("Pick a date"));
+		fireEvent.click(screen.getByRole("radio", { name: "Pick a date" }));
 		const field = screen.getByLabelText("Last day") as HTMLInputElement;
 		const day = localYmd(new Date(Date.now() + 3 * 86_400_000));
 		fireEvent.change(field, { target: { value: day } });
@@ -102,7 +102,7 @@ describe("EndDatePicker", () => {
 		const { unmount } = render(
 			<Harness onValue={() => {}} onDateMissing={(m) => missing.push(m)} />,
 		);
-		fireEvent.click(screen.getByLabelText("Pick a date"));
+		fireEvent.click(screen.getByRole("radio", { name: "Pick a date" }));
 		expect(missing.at(-1)).toBe(true);
 		const field = screen.getByLabelText("Last day") as HTMLInputElement;
 		fireEvent.change(field, {
@@ -111,7 +111,7 @@ describe("EndDatePicker", () => {
 		expect(missing.at(-1)).toBe(false);
 		fireEvent.change(field, { target: { value: "" } });
 		expect(missing.at(-1)).toBe(true);
-		fireEvent.click(screen.getByLabelText("No end"));
+		fireEvent.click(screen.getByRole("radio", { name: "No end" }));
 		expect(missing.at(-1)).toBe(false);
 		unmount();
 	});

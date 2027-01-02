@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Button, Card, CardContent, cn, Textarea } from "@viktorbarzin/ui";
+import {
+	Button,
+	Card,
+	CardContent,
+	cn,
+	Label,
+	RadioGroup,
+	RadioGroupItem,
+	Textarea,
+} from "@viktorbarzin/ui";
 import { EmptyState } from "@viktorbarzin/ui/patterns";
 import { PageHeader } from "@viktorbarzin/ui/shell";
 import { useId, useState } from "react";
@@ -185,21 +194,26 @@ function RequestForm({ page }: { page: RequestPage }) {
 						<CardContent className="flex flex-col gap-7">
 							<fieldset data-testid="device-choice">
 								<legend className="mb-2.5 text-[17px] font-bold">Device</legend>
-								<div className="grid gap-2.5 sm:grid-cols-2">
+								<RadioGroup
+									aria-label="Device"
+									name="device"
+									value={deviceId}
+									onValueChange={(next) => {
+										const picked = page.devices.find(
+											(d) => d.device.id === next,
+										);
+										if (!picked) return;
+										setDeviceId(picked.device.id);
+										setSent(null);
+										if (role !== null && hasForGood(picked.device, role))
+											setRole(null);
+									}}
+									className="grid gap-2.5 sm:grid-cols-2"
+								>
 									{page.devices.map((d) => (
-										<DeviceOption
-											key={d.device.id}
-											entry={d}
-											checked={d.device.id === deviceId}
-											onPick={() => {
-												setDeviceId(d.device.id);
-												setSent(null);
-												if (role !== null && hasForGood(d.device, role))
-													setRole(null);
-											}}
-										/>
+										<DeviceOption key={d.device.id} entry={d} />
 									))}
-								</div>
+								</RadioGroup>
 								{open ? (
 									<p
 										data-testid="replaces"
@@ -215,29 +229,33 @@ function RequestForm({ page }: { page: RequestPage }) {
 
 							<fieldset data-testid="role-choice">
 								<legend className="mb-2.5 text-[17px] font-bold">Role</legend>
-								<div className="flex flex-col gap-2.5">
+								<RadioGroup
+									aria-label="Role"
+									name="role"
+									value={role}
+									onValueChange={(next) => {
+										const picked = ASKABLE_ROLES.find((r) => r === next);
+										if (!picked) return;
+										setRole(picked);
+										setSent(null);
+									}}
+									className="flex flex-col gap-2.5"
+								>
 									{ASKABLE_ROLES.map((r) => {
 										const now = device !== null && hasForGood(device, r);
 										return (
-											<label
+											<Label
 												key={r}
 												data-role={r}
 												className={cn(
-													"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-role has-[:checked]:bg-role-soft/40 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
+													"cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 leading-normal font-normal transition-colors has-[:checked]:border-2 has-[:checked]:border-role has-[:checked]:bg-role-soft/40 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
 													now && "cursor-default bg-muted opacity-70",
 												)}
 											>
-												<input
-													type="radio"
-													name="role"
+												<RadioGroupItem
 													value={r}
-													checked={role === r}
 													disabled={now}
-													onChange={() => {
-														setRole(r);
-														setSent(null);
-													}}
-													className="mt-1 size-5 shrink-0 accent-[var(--role)]"
+													className="mt-1"
 												/>
 												<span className="min-w-0 text-[15px]">
 													<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -250,10 +268,10 @@ function RequestForm({ page }: { page: RequestPage }) {
 															: addsText(from, r, page.hostNames)}
 													</span>
 												</span>
-											</label>
+											</Label>
 										);
 									})}
-								</div>
+								</RadioGroup>
 							</fieldset>
 
 							<EndDatePicker
@@ -313,7 +331,7 @@ function RequestForm({ page }: { page: RequestPage }) {
 										type="button"
 										size="sm"
 										variant="outline"
-										className="mt-2.5 flex max-md:min-h-11"
+										className="mt-2.5 flex"
 										disabled={own.isPending}
 										onClick={() => page.ownRole && own.mutate(page.ownRole)}
 									>
@@ -328,7 +346,6 @@ function RequestForm({ page }: { page: RequestPage }) {
 								</p>
 							) : null}
 							<Button
-								className="max-md:min-h-11"
 								type="submit"
 								size="lg"
 								disabled={
@@ -364,36 +381,20 @@ function RequestForm({ page }: { page: RequestPage }) {
 	);
 }
 
-function DeviceOption({
-	entry,
-	checked,
-	onPick,
-}: {
-	entry: Entry;
-	checked: boolean;
-	onPick: () => void;
-}) {
+function DeviceOption({ entry }: { entry: Entry }) {
 	const timeZone = useTimeZone();
 	const d = entry.device;
 	const blocked = entry.blocked !== null;
 	return (
-		<label
+		<Label
 			data-testid="device-option"
 			data-device-id={d.id}
 			className={cn(
-				"flex cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 transition-colors has-[:checked]:border-2 has-[:checked]:border-success has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
+				"cursor-pointer items-start gap-3 rounded-lg border bg-card p-3.5 leading-normal font-normal transition-colors has-[:checked]:border-2 has-[:checked]:border-success has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring",
 				blocked && "cursor-default bg-muted",
 			)}
 		>
-			<input
-				type="radio"
-				name="device"
-				value={d.id}
-				checked={checked}
-				disabled={blocked}
-				onChange={onPick}
-				className="mt-1 size-5 shrink-0 accent-[var(--success)]"
-			/>
+			<RadioGroupItem value={d.id} disabled={blocked} className="mt-1" />
 			<span className="flex min-w-0 flex-col gap-1.5 text-[15px]">
 				<span className="flex flex-wrap items-center gap-2">
 					<b className="[overflow-wrap:anywhere]">{d.label}</b>
@@ -424,7 +425,7 @@ function DeviceOption({
 					</span>
 				) : null}
 			</span>
-		</label>
+		</Label>
 	);
 }
 

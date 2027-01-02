@@ -48,8 +48,8 @@ function ConflictIcon(props: SVGProps<SVGSVGElement>) {
 	return <Icon {...props} name="conflict" />;
 }
 
-/** The admin pages: in the sidebar, and on a phone from the Account page. */
-export const ADMIN_LINKS = [
+/** The admin pages: in the sidebar, and on a phone under More. */
+const ADMIN_LINKS = [
 	{ to: "/admin/requests", label: "Requests", icon: LogIcon },
 	{ to: "/admin", label: "All devices", icon: DevicesIcon },
 	{ to: "/admin/people", label: "People", icon: PeopleIcon },
@@ -60,8 +60,8 @@ export const ADMIN_LINKS = [
 
 /**
  * The navigation for who is signed in: This device and Ask for everyone,
- * My devices and Roles for members, Account, and the admin pages in the
- * sidebar only (the tab bar holds five).
+ * My devices and Roles for members, Account, and the admin pages for
+ * admins. On a phone the tab bar holds the first four and More the rest.
  */
 function navItems(nav: NavState, pathname: string): NavItem[] {
 	const items: NavItem[] = [
@@ -81,7 +81,6 @@ function navItems(nav: NavState, pathname: string): NavItem[] {
 						link.to === "/admin/requests" && nav.openRequests
 							? `Requests (${nav.openRequests})`
 							: link.label,
-					phone: false,
 				}))
 			: []),
 	];
