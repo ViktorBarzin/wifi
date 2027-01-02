@@ -31,7 +31,7 @@ export function DeviceFilterBar({
 		onChange({ ...filters, ...patch });
 	return (
 		<div
-			className="mb-4 grid grid-cols-2 gap-2.5 md:flex md:flex-wrap"
+			className="mb-4 grid grid-cols-2 gap-2.5 md:flex md:flex-wrap md:items-center"
 			data-testid="device-filters"
 		>
 			<div className="relative col-span-2 md:min-w-64 md:flex-1">

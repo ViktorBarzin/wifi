@@ -1,4 +1,10 @@
-import { Input, Label, RadioGroup, RadioGroupItem } from "@viktorbarzin/ui";
+import {
+	Input,
+	Label,
+	PHONE_TARGET,
+	RadioGroup,
+	RadioGroupItem,
+} from "@viktorbarzin/ui";
 import { useId, useState } from "react";
 import { formatEndDate, useTimeZone } from "#/lib/time-zone";
 
@@ -106,7 +112,10 @@ export function EndDatePicker({
 				className="flex flex-wrap gap-x-5 gap-y-3"
 			>
 				{CHOICES.map((c) => (
-					<Label key={c.value} className="text-[15px] font-semibold">
+					<Label
+						key={c.value}
+						className={`text-[15px] font-semibold ${PHONE_TARGET}`}
+					>
 						<RadioGroupItem value={c.value} />
 						{c.label}
 					</Label>
